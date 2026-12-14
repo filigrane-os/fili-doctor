@@ -1,6 +1,9 @@
-//! What happened to the sound lately, newest first, for the "Recently" band under the diagram and `fili-doctor recent`:
-//! the restarts of the sound guard (fili-audio-guard's log), the wake-ups after sleep (Sismographe's events, the first
-//! suspect when the sound goes after a lid was closed) and the changes made by Synoptique (its actions log).
+//! What happened lately, newest first, for the "Recently" band under each diagram and `fili-doctor recent [DOMAIN]`.
+//! The sound: the restarts of the sound guard (fili-audio-guard's log). The Wi-Fi: its drops and the networks it joined
+//! (iwd in the system log). The Bluetooth: the devices that connected (the kernel), the sound of a headset that started
+//! or broke off (bluetoothd, the sound guard), the restarts of bluetoothd. All three: the wake-ups after sleep
+//! (Sismographe's events, the first suspect when something goes after a lid was closed) and the changes made by
+//! Synoptique (its actions log).
 use crate::stack;
 use serde::Serialize;
 use std::process::{Command, Stdio};
@@ -16,7 +19,7 @@ pub const MAX: usize = 12;
 pub struct Moment {
     /// Unix time
     pub t: i64,
-    /// "restart" | "crash-loop" | "wake" | "action"
+    /// "restart" | "crash-loop" | "wake" | "action" | "drop" | "join" | "connect" | "play" | "break"
     pub kind: String,
     /// English, with %1, %2 for `args` (the window translates it and fills it in)
     pub template: String,
@@ -67,13 +70,169 @@ pub fn recent(now: i64, names: &[(String, String)]) -> Vec<Moment> {
     let guard = fs::read_to_string(state.join("filigrane/logs/audio-guard.log")).unwrap_or_default();
     let actions = fs::read_to_string(state.join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
     let mut all = from_guard(&guard, now);
-    all.extend(from_actions(&actions, now).into_iter().map(|mut m| {
+    all.extend(from_actions(&actions, now, "sound").into_iter().map(|mut m| {
         m.args = m.args.iter().map(|a| readable(a, names)).collect();
         m.text = crate::model::fill(&m.template, &m.args);
         m
     }));
     all.extend(wakes(now));
     merge(all, since)
+}
+
+/// The moments of the Wi-Fi in the last `DAYS` days, newest first
+pub fn recent_wifi(now: i64) -> Vec<Moment> {
+    let since = now - DAYS * 86400;
+    let actions = fs::read_to_string(stack::state_dir().join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
+    let mut all = from_iwd(&crate::syslog::lines("daemon", " iwd: ", since, now));
+    all.extend(from_actions(&actions, now, "wifi"));
+    all.extend(wakes(now));
+    merge(all, since)
+}
+
+/// The moments of the Bluetooth in the last `DAYS` days, newest first; `names`: device address → name
+pub fn recent_bluetooth(now: i64, names: &[(String, String)]) -> Vec<Moment> {
+    let since = now - DAYS * 86400;
+    let state = stack::state_dir();
+    let actions = fs::read_to_string(state.join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
+    let guard = stack::read_log(&state.join("filigrane/logs/audio-guard.log"), now);
+    let mut all = from_bluetoothd(&crate::syslog::lines("daemon", "bluetoothd[", since, now), names);
+    all.extend(from_kernel(&crate::syslog::lines("kernel", "BLUETOOTH HID", since, now), names));
+    all.extend(
+        crate::bluetooth::breaks(&guard)
+            .into_iter()
+            .map(|(a, t)| moment(t, "break", msg("The Bluetooth sound of %1 broke off"), vec![name_of(&a, names)])),
+    );
+    all.extend(from_actions(&actions, now, "bluetooth").into_iter().map(|mut m| {
+        m.args = m.args.iter().map(|a| readable(a, names)).collect();
+        m.text = crate::model::fill(&m.template, &m.args);
+        m
+    }));
+    all.extend(wakes(now));
+    merge(all, since)
+}
+
+fn name_of(address: &str, names: &[(String, String)]) -> String {
+    names.iter().find(|(a, _)| a.eq_ignore_ascii_case(address)).map(|(_, n)| n.clone()).unwrap_or_else(|| address.into())
+}
+
+/// The domain of an action of the log, by its verb
+pub fn domain_of(verb: &str) -> &'static str {
+    match verb {
+        v if v.starts_with("wifi-") || v == "restart-iwd" || v == "unblock-wifi" => "wifi",
+        v if v.starts_with("bt-") || v == "restart-bluetoothd" || v == "unblock-bluetooth" => "bluetooth",
+        _ => "sound",
+    }
+}
+
+/// What a reason code of a Wi-Fi disconnection (802.11) means, in a few words
+pub fn reason(code: i64) -> &'static str {
+    match code {
+        1 => msg("no reason given"),
+        2 => msg("the box no longer knew this computer"),
+        3 => msg("left by this computer, often to sleep"),
+        4 => msg("nothing was sent for too long"),
+        5 => msg("the box has too many devices"),
+        6 | 7 => msg("the box lost track of this computer"),
+        8 => msg("this computer left"),
+        14 | 15 | 16 => msg("the password exchange failed"),
+        23 => msg("the box refused the password"),
+        34 => msg("too many lost packets"),
+        _ => msg("code %1"),
+    }
+}
+
+/// iwd's lines ("… iwd: event: disconnect-info, reason: 3", "… iwd: event: connect-info, ssid: home, bss: …",
+/// "… iwd: event: state, old: …, new: connected"): a drop and the reconnection after it make one moment, a join of
+/// another network another
+pub fn from_iwd(lines: &[(i64, String)]) -> Vec<Moment> {
+    let mut out = Vec::new();
+    let mut ssid = String::new();
+    let mut last_net = String::new();
+    // When it dropped, and why
+    let mut dropped: Option<(i64, String)> = None;
+    for (t, l) in lines {
+        let Some(i) = l.find(" iwd: ") else { continue };
+        let rest = &l[i + 6..];
+        if let Some(r) = rest.strip_prefix("event: disconnect-info, reason: ") {
+            let code: i64 = r.trim().parse().unwrap_or(0);
+            let why = crate::model::fill(reason(code), &[code.to_string()]);
+            if let Some((t0, w)) = dropped.take() {
+                out.push(moment(t0, "drop", msg("The Wi-Fi dropped (%1) and did not come back"), vec![w]));
+            }
+            dropped = Some((*t, why));
+        } else if let Some(r) = rest.strip_prefix("event: connect-info, ssid: ") {
+            ssid = r.split(", bss:").next().unwrap_or("").trim().to_string();
+        } else if rest.starts_with("event: state,") && rest.trim_end().ends_with("new: connected") {
+            if let Some((t0, w)) = dropped.take() {
+                let gap = duration(t - t0);
+                if !last_net.is_empty() && ssid != last_net {
+                    out.push(moment(
+                        t0,
+                        "drop",
+                        msg("The Wi-Fi dropped (%1); %2 later it joined %3"),
+                        vec![w, gap, ssid.clone()],
+                    ));
+                } else {
+                    out.push(moment(t0, "drop", msg("The Wi-Fi dropped for %1 (%2)"), vec![gap, w]));
+                }
+            } else if ssid != last_net {
+                out.push(moment(*t, "join", msg("The Wi-Fi joined %1"), vec![ssid.clone()]));
+            }
+            last_net = ssid.clone();
+        }
+    }
+    if let Some((t0, w)) = dropped {
+        out.push(moment(t0, "drop", msg("The Wi-Fi dropped (%1) and did not come back"), vec![w]));
+    }
+    out
+}
+
+/// bluetoothd's lines: its start ("Bluetooth daemon 5.88") and the sound of a device that starts
+/// (".../dev_AA_BB_…/sep1/fd0: fd(39) ready")
+pub fn from_bluetoothd(lines: &[(i64, String)], names: &[(String, String)]) -> Vec<Moment> {
+    let mut out: Vec<Moment> = Vec::new();
+    for (t, l) in lines.iter().filter(|(_, l)| l.contains("daemon.info:")) {
+        if l.contains("]: Bluetooth daemon ") {
+            out.push(moment(*t, "restart", msg("bluetoothd started"), vec![]));
+        } else if l.contains(") ready")
+            && let Some(i) = l.find("/dev_")
+        {
+            let addr: String = l[i + 5..].chars().take(17).collect::<String>().replace('_', ":");
+            // One moment per start, not one per stream of the same start
+            if out.last().is_some_and(|m| m.kind == "play" && t - m.t < 30 && m.args.first() == Some(&name_of(&addr, names))) {
+                continue;
+            }
+            out.push(moment(*t, "play", msg("The sound of %1 started"), vec![name_of(&addr, names)]));
+        }
+    }
+    out
+}
+
+/// The kernel's lines of a Bluetooth input device that connects: "… BLUETOOTH HID v0.05 Keyboard [MX Master] on …"
+/// (two drivers can take the same device one after the other: one moment); the name BlueZ gives when the kernel's
+/// contains it ("Logitech Wireless Mouse MX Master" → "MX Master")
+pub fn from_kernel(lines: &[(i64, String)], names: &[(String, String)]) -> Vec<Moment> {
+    let mut out: Vec<Moment> = Vec::new();
+    let mut last: Option<(i64, String)> = None;
+    for (t, l) in lines {
+        let hid = l.split_whitespace().find(|w| w.starts_with("0005:")).unwrap_or("").trim_end_matches(':').to_string();
+        let Some(b) = l.rfind("] on ") else { continue };
+        let Some(a) = l[..b].rfind(" [") else { continue };
+        let raw = &l[a + 2..b];
+        let name = names
+            .iter()
+            .map(|(_, n)| n)
+            .filter(|n| !n.is_empty() && raw.contains(n.as_str()))
+            .max_by_key(|n| n.len())
+            .cloned()
+            .unwrap_or_else(|| raw.to_string());
+        if last.as_ref().is_some_and(|(t0, h)| *h == hid && t - t0 < 30) {
+            continue;
+        }
+        last = Some((*t, hid));
+        out.push(moment(*t, "connect", msg("%1 connected"), vec![name]));
+    }
+    out
 }
 
 /// Newest first, the window kept, at most `MAX`
@@ -103,11 +262,15 @@ pub fn from_guard(text: &str, now: i64) -> Vec<Moment> {
         .collect()
 }
 
-/// The actions log: "2026-12-14 12:00:00\tset-default x\tdefault output: x (was y)\tundo: set-default y"
-pub fn from_actions(text: &str, now: i64) -> Vec<Moment> {
+/// The actions log of one domain: "2026-12-14 12:00:00\tset-default x\tdefault output: x (was y)\tundo: …"
+pub fn from_actions(text: &str, now: i64, domain: &str) -> Vec<Moment> {
     text.lines()
         .filter_map(|l| {
             let t = stack::line_time(l, now)?;
+            let verb = l.split('\t').nth(1)?.split_whitespace().next()?;
+            if domain_of(verb) != domain {
+                return None;
+            }
             let said = l.split('\t').nth(2)?.trim();
             (!said.is_empty()).then(|| moment(t, "action", msg("Synoptique changed: %1"), vec![said.to_string()]))
         })
@@ -131,7 +294,8 @@ pub fn from_events(text: &str) -> Vec<Moment> {
 
 pub fn duration(secs: i64) -> String {
     match secs {
-        s if s < 3600 => format!("{} min", (s / 60).max(1)),
+        s if s < 60 => format!("{} s", s.max(1)),
+        s if s < 3600 => format!("{} min", s / 60),
         s if s < 86400 => format!("{} h {:02}", s / 3600, s % 3600 / 60),
         s => format!("{} d", s / 86400),
     }
@@ -194,7 +358,8 @@ mod tests {
             now - 60,
             now - 30 * 86400
         );
-        let mut all = from_actions(actions, now);
+        let mut all = from_actions(actions, now, "sound");
+        assert!(from_actions(actions, now, "wifi").is_empty());
         all.extend(from_events(&events));
         let m = merge(all, now - DAYS * 86400);
         assert_eq!(m.len(), 2, "{m:?}");
@@ -204,5 +369,71 @@ mod tests {
         let names =
             vec![("alsa_input.mic.x".to_string(), "Scarlett".to_string()), ("alsa_input.mic".to_string(), "Mic".to_string())];
         assert_eq!(readable("default input: alsa_input.mic.x (was alsa_input.mic)", &names), "default input: Scarlett (was Mic)");
+    }
+
+    fn at(t: i64, l: &str) -> (i64, String) {
+        (t, l.to_string())
+    }
+
+    #[test]
+    fn a_drop_and_its_reconnection_make_one_moment() {
+        let p = "daemon.notice: Dec 13 14:23:30 iwd: ";
+        let lines = vec![
+            at(100, &format!("{p}event: connect-info, ssid: home, bss: f4:f9, signal: -41, load: 3/255")),
+            at(101, &format!("{p}event: state, old: connecting (netconfig), new: connected")),
+            at(1000, &format!("{p}event: disconnect-info, reason: 3")),
+            at(1001, &format!("{p}event: state, old: connected, new: disconnected")),
+            at(1002, &format!("{p}event: connect-info, ssid: home, bss: f4:f9, signal: -41, load: 3/255")),
+            at(1003, &format!("{p}event: state, old: connecting (netconfig), new: connected")),
+            at(2000, &format!("{p}event: disconnect-info, reason: 15")),
+            at(2100, &format!("{p}event: connect-info, ssid: cafe, bss: ac:00, signal: -60, load: 0/255")),
+            at(2102, &format!("{p}event: state, old: connecting (netconfig), new: connected")),
+            at(3000, &format!("{p}event: disconnect-info, reason: 99")),
+        ];
+        let m: Vec<String> = from_iwd(&lines).into_iter().map(|m| m.text).collect();
+        assert_eq!(
+            m,
+            vec![
+                "The Wi-Fi joined home",
+                "The Wi-Fi dropped for 3 s (left by this computer, often to sleep)",
+                "The Wi-Fi dropped (the password exchange failed); 1 min later it joined cafe",
+                "The Wi-Fi dropped (code 99) and did not come back",
+            ]
+        );
+    }
+
+    #[test]
+    fn bluetooth_starts_devices_and_sound() {
+        let names = vec![("00:1A:7D:DA:71:13".to_string(), "WH-1000XM4".to_string())];
+        let d = vec![
+            at(10, "daemon.info: Dec 14 12:28:20 bluetoothd[930]: Bluetooth daemon 5.88"),
+            at(11, "daemon.notice: Dec 14 12:28:20 bluetoothd: bluetoothd[930]: Bluetooth daemon 5.88"),
+            at(50, "daemon.info: x bluetoothd[930]: /org/bluez/hci0/dev_00_1A_7D_DA_71_13/sep1/fd0: fd(39) ready"),
+            at(52, "daemon.info: x bluetoothd[930]: /org/bluez/hci0/dev_00_1A_7D_DA_71_13/sep2/fd1: fd(40) ready"),
+        ];
+        let m: Vec<String> = from_bluetoothd(&d, &names).into_iter().map(|m| m.text).collect();
+        assert_eq!(m, vec!["bluetoothd started", "The sound of WH-1000XM4 started"]);
+        let k = vec![
+            at(
+                5,
+                "kern.info: [1] hid-generic 0005:046D:B01E.003A: input,hidraw9: BLUETOOTH HID v0.05 Keyboard [MX Master] on 90:9c",
+            ),
+            at(
+                6,
+                "kern.info: [1] logitech-hidpp-device 0005:046D:B01E.003A: input,hidraw9: BLUETOOTH HID v0.05 Keyboard [Logitech Wireless Mouse MX Master] on 90:9c",
+            ),
+            at(
+                500,
+                "kern.info: [2] apple 0005:004C:026C.0039: input,hidraw8: BLUETOOTH HID v2.06 Keyboard [Magic Keyboard with Numeric Keypad] on 90:9c",
+            ),
+        ];
+        let m: Vec<String> = from_kernel(&k, &names).into_iter().map(|m| m.text).collect();
+        assert_eq!(m, vec!["MX Master connected", "Magic Keyboard with Numeric Keypad connected"]);
+        let names = vec![("F3".to_string(), "MX Master".to_string())];
+        let m: Vec<String> = from_kernel(&k[1..2], &names).into_iter().map(|m| m.text).collect();
+        assert_eq!(m, vec!["MX Master connected"]);
+        assert_eq!(domain_of("bt-connect"), "bluetooth");
+        assert_eq!(domain_of("restart-iwd"), "wifi");
+        assert_eq!(domain_of("set-profile"), "sound");
     }
 }

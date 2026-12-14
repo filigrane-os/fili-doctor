@@ -29,6 +29,7 @@ fn main() {
                 "qml/ServiceChips.qml",
                 "qml/Chain.qml",
                 "qml/Heading.qml",
+                "qml/Recently.qml",
             ])
             .depend("Fili.UI")
             .depend("QtQuick")

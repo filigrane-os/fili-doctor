@@ -17,8 +17,8 @@ Item {
     readonly property int actionHeight: 30
     function heightOf(n) { return cardHeight + ((n.actions || []).length ? actionHeight : 0); }
     readonly property int gap: FiliTheme.space3
-    // Room between two columns for the lines and their words
-    readonly property int lane: 40
+    // Room between two columns for the lines and their words; narrower when six columns must fit the window (Wi-Fi)
+    readonly property int lane: columns.length > 5 ? 28 : 40
     // The width the diagram may take; it is wider (and its page scrolls sideways) only when the columns do not fit
     property real availableWidth: width
     readonly property real colWidth: columns.length === 0 ? 0 : Math.max(136, Math.min(240, (availableWidth - lane * (columns.length - 1)) / columns.length))

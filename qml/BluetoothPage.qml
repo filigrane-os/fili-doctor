@@ -24,4 +24,12 @@ Page {
         Heading { text: Fili.tr("From the sound to the controller") }
         Chain { win: page.win; diagram: page.report ? page.report.diagram : null }
     }
+
+    // ---- Recently: devices connected, sound started or broken off, restarts of the last days ---------------------------
+    Recently {
+        win: page.win
+        moments: page.win.recent && page.win.recent.bluetooth ? page.win.recent.bluetooth : []
+        emptyText: Fili.tr("Nothing happened to the Bluetooth in the last %1 days.")
+        introText: Fili.tr("Devices that connected, sound that started or broke off, wake-ups after sleep and changes made by Synoptique, in the last %1 days.")
+    }
 }

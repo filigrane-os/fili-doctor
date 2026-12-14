@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- "Recently" on the Wi-Fi and Bluetooth pages too: the drops of the Wi-Fi with their reason and how long they lasted, the
+  networks joined (iwd's log), the devices that connected, the Bluetooth sound that started or broke off, the restarts of
+  bluetoothd, the wake-ups and the changes of each domain; `fili-doctor recent [DOMAIN] [--json]`.
+- Wi-Fi: an Internet box (a connection opened to the test name: "names found but no Internet" is now its own finding),
+  the link speed on the card, the channel and both speeds in the details of the network, the global IPv6 addresses.
+- Bluetooth: the kind of each device beside its battery, its profiles (A2DP, HFP, AVRCP, HID…) and whether it is trusted;
+  the controller says how many devices are connected; the Sound column stays for a headset that is not connected.
+
 ## 0.2.0
 
 - The Wi-Fi as a diagram (Name resolution → Gateway → Address → Network → Card) from iwd, `ip` and /etc/resolv.conf,

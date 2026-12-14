@@ -21,10 +21,15 @@ are several). A right click (or the Menu key) lists everything a card or a servi
 with a lock, and its details say why and what would let it run ("Nothing is plugged into the headphones: plug them in
 first").
 
-The Wi-Fi page reads right to left: Name resolution, Gateway, Address, Network, Card; the first broken box is the cause and
-the boxes to its left only wait. Its two tests that send something (one ping of the gateway, one name looked up) run when
-the page opens and on "Test the Connection". The Bluetooth page: the sound of a headset (profile, codec, what plays), the
-devices, the controller.
+The Wi-Fi page reads right to left: Internet, Name resolution, Gateway, Address, Network, Card (with its link speed); the
+first broken box is the cause and the boxes to its left only wait. Its tests that send something (one ping of the gateway,
+one name looked up, one connection opened to it) run when the page opens and on "Test the Connection". The Bluetooth page:
+the sound of a headset (profile, codec, what plays; "plays when connected" when it is not), the devices (kind, battery,
+profiles), the controller (how many are connected).
+
+Under each diagram, "Recently" tells the last 7 days: the restarts of the sound guard, the drops of the Wi-Fi and the
+networks joined (iwd's log), the devices that connected and the Bluetooth sound that started or broke off (bluetoothd's
+and the kernel's logs, the sound guard), the wake-ups after sleep (Sismographe) and the changes made by Synoptique.
 
 Opening the window changes nothing. While it is open, it follows the sound graph (`pw-dump --monitor`), without polling;
 the Wi-Fi and Bluetooth pages look again every 5 seconds while the window is in front.
@@ -42,7 +47,7 @@ Arguments: `--page sound|wifi|bluetooth|actions`, `--node ID`, `--menu ID` (what
     fili-doctor fix FINDING [--yes]           runs the action of a finding (its id or kind, from check)
     fili-doctor undo                          takes back the last change of the default output
     fili-doctor log                           the actions run, and how to undo them
-    fili-doctor recent [--json]               the last 7 days of the sound: restarts, wake-ups, changes
+    fili-doctor recent [DOMAIN] [--json]      the last 7 days: restarts, drops, connections, wake-ups, changes
 
 The actions themselves (`set-default`, `unmute`, `move-stream`, `restart-sound`, `stop-process`, `set-profile`,
 `forget-output`, `remove-output`; `wifi-connect`, `wifi-reconnect`, `wifi-power`, `wifi-power-save`, `unblock-wifi`,
@@ -60,7 +65,8 @@ held by another program.
 
 Wi-Fi: iwd stopped, the radio blocked or switched off, no card, the Wi-Fi off, not connected while a known network is in
 range, no address, no gateway, an address left over from another network, a gateway that does not answer, names not
-found, no name server, a weak signal, power saving on while a Bluetooth headset plays.
+found, names found but no way out to the Internet, no name server, a weak signal, power saving on while a Bluetooth
+headset plays.
 
 Bluetooth: bluetoothd stopped, the radio blocked or switched off, no controller, the Bluetooth off, a headset connected
 that the sound does not see, Bluetooth sound that broke off in the last hour (from the log of the sound guard), a low

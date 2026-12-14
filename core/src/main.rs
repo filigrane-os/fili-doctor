@@ -10,7 +10,7 @@
 //                                                | stop-process PID... | set-profile DEVICE INDEX | forget-output OLD KEEP
 //                                                | remove-output NAME | undo
 // fili-doctor log                                the actions run, with how to undo them
-// fili-doctor recent [--json]                    what happened to the sound in the last 7 days (restarts, wake-ups, changes)
+// fili-doctor recent [DOMAIN] [--json]           what happened in the last 7 days (restarts, drops, wake-ups, changes)
 use fili_doctor::model::{Report, State};
 use fili_doctor::{actions, bluetooth, history, sound, wifi};
 use std::os::unix::process::CommandExt;
@@ -24,7 +24,7 @@ const USAGE: &str = "usage: fili-doctor [--domain sound] [--no-header] [--no-foo
        fili-doctor set-default NAME | unmute NAME | move-stream STREAM-ID SINK | restart-sound | stop-process PID...
                    | set-profile DEVICE-ID INDEX | forget-output OLD KEEP | remove-output NAME | undo
        fili-doctor log                          the actions run, and how to undo them
-       fili-doctor recent [--json]              the last 7 days of the sound: restarts, wake-ups, changes
+       fili-doctor recent [DOMAIN] [--json]     the last 7 days: restarts, drops, connections, wake-ups, changes
 domains: sound (default), wifi, bluetooth";
 
 fn main() {
@@ -149,12 +149,23 @@ fn incident(domain: &str, r: &Report) {
 }
 
 fn recent(args: &[String]) -> i32 {
-    let names = fili_doctor::pw::Graph::read().map(|g| history::names(&g)).unwrap_or_default();
-    let m = history::recent(fili_doctor::stack::now(), &names);
-    if args.iter().any(|a| a == "--json") {
+    let (domain, json) = match domain(args) {
+        Ok(j) => j,
+        Err(c) => return c,
+    };
+    let now = fili_doctor::stack::now();
+    let m = match domain {
+        "wifi" => history::recent_wifi(now),
+        "bluetooth" => history::recent_bluetooth(now, &fili_doctor::bluetooth::check_named().1),
+        _ => {
+            let names = fili_doctor::pw::Graph::read().map(|g| history::names(&g)).unwrap_or_default();
+            history::recent(now, &names)
+        }
+    };
+    if json {
         println!("{}", serde_json::to_string_pretty(&m).unwrap_or_default());
     } else if m.is_empty() {
-        println!("nothing happened to the sound in the last {} days", history::DAYS);
+        println!("nothing happened in the last {} days", history::DAYS);
     } else {
         for x in &m {
             println!("{}  {}", fili_doctor::actions::stamp(x.t), x.text);

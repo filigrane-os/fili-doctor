@@ -117,6 +117,7 @@ pub const ICONS: &[&str] = &[
     "keyboard",
     "mouse",
     "pointer",
+    "search",
 ];
 
 pub(crate) fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {

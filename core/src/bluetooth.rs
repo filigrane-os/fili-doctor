@@ -43,6 +43,10 @@ pub struct Device {
     pub paired: bool,
     pub connected: bool,
     pub battery: Option<i64>,
+    /// Connects by itself, without asking
+    pub trusted: bool,
+    /// The services it offers (Bluetooth UUIDs)
+    pub uuids: Vec<String>,
 }
 
 /// A Bluetooth sound card of PipeWire
@@ -78,6 +82,13 @@ pub fn check() -> Report {
     diagnose(&Bt::read())
 }
 
+/// The report, and the names of the devices by address (for the moments of `history::recent_bluetooth`)
+pub fn check_named() -> (Report, Vec<(String, String)>) {
+    let b = Bt::read();
+    let names = b.devices.iter().map(|d| (d.address.clone(), name_of(d))).collect();
+    (diagnose(&b), names)
+}
+
 impl Bt {
     pub fn read() -> Bt {
         let now = crate::stack::now();
@@ -101,6 +112,12 @@ impl Bt {
                     paired: dbus::flag(p, "Paired"),
                     connected: dbus::flag(p, "Connected"),
                     battery,
+                    trusted: dbus::flag(p, "Trusted"),
+                    uuids: p
+                        .get("UUIDs")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect())
+                        .unwrap_or_default(),
                 });
             }
         }
@@ -188,6 +205,43 @@ fn icon_of(d: &Device) -> &'static str {
         i if i.starts_with("audio") => "speaker",
         _ => "bluetooth",
     }
+}
+
+/// What the device is, in a word
+fn kind_of(d: &Device) -> &'static str {
+    match d.icon.as_str() {
+        "input-keyboard" => msg("keyboard"),
+        "input-mouse" => msg("mouse"),
+        "input-tablet" => msg("trackpad"),
+        "input-gaming" => msg("game controller"),
+        i if i.starts_with("audio-headphones") || i.starts_with("audio-headset") => msg("headphones"),
+        i if i.starts_with("audio") => msg("speaker"),
+        i if i.starts_with("phone") => msg("phone"),
+        i if i.starts_with("computer") => msg("computer"),
+        _ => "",
+    }
+}
+
+/// The services of a device that matter, by their usual names: A2DP (music), HFP (calls), AVRCP (play/pause)…
+pub fn profiles(uuids: &[String]) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for u in uuids {
+        let short = u.get(4..8).unwrap_or("").to_ascii_lowercase();
+        let p = match short.as_str() {
+            "110a" | "110b" | "110d" => "A2DP",
+            "111e" | "111f" => "HFP",
+            "1108" | "1112" => "HSP",
+            "110c" | "110e" | "110f" => "AVRCP",
+            "1124" | "1812" => "HID",
+            "180f" => "Battery",
+            "184e" | "184f" | "1850" | "1853" => "LE Audio",
+            _ => continue,
+        };
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
 }
 
 fn name_of(d: &Device) -> String {
@@ -376,6 +430,13 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
         ),
         None => (msg("No controller").to_string(), String::new(), State::Idle),
     };
+    let paired = b.devices.iter().filter(|d| d.paired || d.connected).count();
+    let sub = if state == State::Ok && paired > 0 {
+        let on = b.devices.iter().filter(|d| d.connected).count();
+        crate::model::fill(msg("%1 of %2 connected"), &[on.to_string(), paired.to_string()])
+    } else {
+        sub
+    };
     let mut ctl = node(id("controller"), "controller", title, sub, state, "", "bluetooth");
     if let Some(c) = &b.controller {
         ctl.details = vec![
@@ -405,6 +466,8 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
         let mut sub: Vec<String> = Vec::new();
         if !d.connected {
             sub.push(msg("not connected").into());
+        } else if !kind_of(d).is_empty() {
+            sub.push(kind_of(d).into());
         }
         if let Some(p) = d.battery {
             sub.push(format!("{p}%"));
@@ -416,6 +479,8 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
             ("Kind".into(), d.icon.clone()),
             ("Paired".into(), if d.paired { "yes" } else { "no" }.into()),
             ("Connected".into(), if d.connected { "yes" } else { "no" }.into()),
+            ("Trusted".into(), if d.trusted { "yes" } else { "no" }.into()),
+            ("Profiles".into(), profiles(&d.uuids).join(", ")),
         ];
         if let Some(p) = d.battery {
             n.details.push(("Battery".into(), format!("{p}%")));
@@ -452,6 +517,21 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
             s.details.retain(|(_, v)| !v.is_empty());
             nodes.push(s);
             edges.push(edge(&sound_id(d), &dev_id(d), State::Ok, ""));
+        } else if !d.connected && is_audio(d) {
+            // Its sound is there, waiting: the column says what the headset will do once connected
+            let mut s = node(
+                sound_id(d),
+                "sound",
+                msg("Sound").to_string(),
+                msg("plays when connected").to_string(),
+                State::Idle,
+                "",
+                "speaker",
+            );
+            s.details = vec![("Profiles".into(), profiles(&d.uuids).join(", "))];
+            s.details.retain(|(_, v)| !v.is_empty());
+            nodes.push(s);
+            edges.push(edge(&sound_id(d), &dev_id(d), State::Idle, ""));
         }
     }
 
@@ -562,6 +642,8 @@ mod tests {
             paired: true,
             connected,
             battery: None,
+            trusted: true,
+            uuids: vec!["0000110b-0000-1000-8000-00805f9b34fb".into(), "0000111e-0000-1000-8000-00805f9b34fb".into()],
         }
     }
 
@@ -585,6 +667,7 @@ mod tests {
                     paired: true,
                     connected: true,
                     battery: Some(80),
+                    ..Default::default()
                 },
             ],
             audio: Some(vec![Audio {
@@ -677,7 +760,9 @@ mod tests {
         let dev = r.diagram.nodes.iter().find(|n| n.id == "bt:dev:00:1A:7D:DA:71:13").unwrap();
         assert_eq!(dev.state, State::Idle);
         assert!(dev.actions.iter().any(|a| a.verb == "bt-connect"));
-        assert!(!r.diagram.nodes.iter().any(|n| n.column == "sound"));
+        let s = r.diagram.nodes.iter().find(|n| n.column == "sound").unwrap();
+        assert_eq!((s.state, s.subtitle.as_str()), (State::Idle, "plays when connected"));
+        assert_eq!(profiles(&b.devices[0].uuids), ["A2DP", "HFP"]);
     }
 
     #[test]

@@ -65,6 +65,10 @@ pub struct Station {
     pub frequency: Option<i64>,
     /// Seconds
     pub connected_time: Option<i64>,
+    /// Link speeds, kbit/s
+    pub tx_kbit: Option<i64>,
+    pub rx_kbit: Option<i64>,
+    pub channel: Option<i64>,
 }
 
 /// A network in range
@@ -95,6 +99,8 @@ pub struct Probe {
     pub gateway_ms: Option<f64>,
     /// A name was found (PROBE_NAME)
     pub names: bool,
+    /// Milliseconds to open a connection to PROBE_NAME (port 443), None: no answer or not tried
+    pub internet_ms: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -112,6 +118,8 @@ pub struct Net {
     pub power_save: Option<bool>,
     /// IPv4 addresses of the Wi-Fi interface
     pub addresses: Vec<Address>,
+    /// Its global IPv6 addresses ("2a01:…/64")
+    pub ipv6: Vec<String>,
     /// The gateway of the default route through the Wi-Fi
     pub gateway: Option<String>,
     /// The default route goes through another interface (a cable): the Wi-Fi is not what carries the traffic
@@ -162,6 +170,7 @@ impl Net {
                 .map(|t| t.contains("Power save: on"))
                 .filter(|_| !n.driver.is_empty());
             n.addresses = addresses(&output("ip", &["-j", "-4", "addr", "show", "dev", &dev]).unwrap_or_default());
+            n.ipv6 = addresses6(&output("ip", &["-j", "-6", "addr", "show", "dev", &dev, "scope", "global"]).unwrap_or_default());
             let (gw, other) = default_route(&output("ip", &["-j", "route", "show", "default"]).unwrap_or_default(), &dev);
             n.gateway = gw;
             n.other_route = other;
@@ -213,6 +222,10 @@ impl Net {
                     st.rssi = get("RSSI").and_then(|v| v.as_i64());
                     st.frequency = get("Frequency").and_then(|v| v.as_i64());
                     st.connected_time = get("ConnectedTime").and_then(|v| v.as_i64());
+                    // iwd counts in 100 kbit/s
+                    st.tx_kbit = get("TxBitrate").and_then(|v| v.as_i64()).map(|b| b * 100);
+                    st.rx_kbit = get("RxBitrate").and_then(|v| v.as_i64()).map(|b| b * 100);
+                    st.channel = get("Channel").and_then(|v| v.as_i64());
                     st.security = get("Security").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
                 }
             }
@@ -248,7 +261,19 @@ impl Probe {
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|s| s.success());
-        Probe { t: now, gateway: gateway.into(), gateway_ms, names }
+        // One connection opened and closed, no byte sent: the way out answers
+        let internet_ms = if names {
+            use std::net::ToSocketAddrs;
+            (PROBE_NAME, 443).to_socket_addrs().ok().and_then(|mut a| a.find(|x| x.is_ipv4())).and_then(|a| {
+                let t = std::time::Instant::now();
+                std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_secs(3))
+                    .ok()
+                    .map(|_| t.elapsed().as_secs_f64() * 1000.0)
+            })
+        } else {
+            None
+        };
+        Probe { t: now, gateway: gateway.into(), gateway_ms, names, internet_ms }
     }
 }
 
@@ -312,6 +337,28 @@ pub fn addresses(json: &str) -> Vec<Address> {
     out
 }
 
+/// `ip -j -6 addr show … scope global`: "address/prefix", the temporary ones (privacy) after the stable one
+pub fn addresses6(json: &str) -> Vec<String> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let mut out: Vec<(bool, String)> = Vec::new();
+    for i in v.as_array().into_iter().flatten() {
+        for a in i.get("addr_info").and_then(|x| x.as_array()).into_iter().flatten() {
+            if a.get("family").and_then(|x| x.as_str()) != Some("inet6")
+                || a.get("scope").and_then(|x| x.as_str()) == Some("link")
+            {
+                continue;
+            }
+            let ip = a.get("local").and_then(|x| x.as_str()).unwrap_or("");
+            let prefix = a.get("prefixlen").and_then(|x| x.as_u64()).unwrap_or(0);
+            if !ip.is_empty() {
+                out.push((a.get("temporary").and_then(|x| x.as_bool()).unwrap_or(false), format!("{ip}/{prefix}")));
+            }
+        }
+    }
+    out.sort_by_key(|(t, _)| *t);
+    out.into_iter().map(|(_, a)| a).collect()
+}
+
 /// `ip -j route show default`: the gateway through `dev`, and the interface of a default route that goes elsewhere
 pub fn default_route(json: &str, dev: &str) -> (Option<String>, Option<String>) {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
@@ -370,7 +417,8 @@ fn span(s: i64) -> String {
     }
 }
 
-const COLUMNS: [(&str, &str); 5] = [
+const COLUMNS: [(&str, &str); 6] = [
+    ("internet", msg("Internet")),
     ("dns", msg("Name resolution")),
     ("gateway", msg("Gateway")),
     ("address", msg("Address")),
@@ -590,6 +638,16 @@ fn findings(n: &Net) -> Vec<Finding> {
                 &[],
                 Some(reconnect(n)),
             ));
+        } else if p.internet_ms.is_none() {
+            out.push(finding(
+                "no-internet",
+                "no-internet",
+                State::Error,
+                Some(id("internet")),
+                msg("Names are found, but %1 does not answer: the box has no Internet, or a login page of the network waits in the browser."),
+                &[PROBE_NAME.into()],
+                Some(reconnect(n)),
+            ));
         }
     }
     if n.dns.is_empty() {
@@ -645,6 +703,7 @@ fn word_of(kind: &str) -> &'static str {
         "no-route" => msg("none"),
         "gateway-silent" => msg("no answer"),
         "names-failing" => msg("failing"),
+        "no-internet" => msg("no answer"),
         "no-dns" => msg("none"),
         "weak-signal" => msg("weak"),
         "power-save" => msg("power saving"),
@@ -663,8 +722,10 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     let model =
         n.card.as_ref().map(|c| c.model.split(" 802.11").next().unwrap_or("").trim().to_string()).filter(|m| !m.is_empty());
     let mut sub: Vec<String> = Vec::new();
-    if !n.driver.is_empty() {
-        sub.push(n.driver.clone());
+    match st.tx_kbit.filter(|_| connected) {
+        Some(k) => sub.push(crate::model::fill(msg("%1 Mbit/s"), &[(k / 1000).to_string()])),
+        None if !n.driver.is_empty() => sub.push(n.driver.clone()),
+        None => {}
     }
     let mut card =
         node(id("card"), "card", model.unwrap_or_else(|| msg("Wi-Fi card").into()), sub.join(" · "), State::Ok, "", "cpu");
@@ -714,6 +775,13 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     if let Some(r) = st.rssi {
         net.details.push(("Signal".into(), format!("{r} dBm")));
     }
+    if let Some(f) = st.frequency {
+        let band = format!("{:.1} GHz", f as f64 / 1000.0);
+        net.details.push(("Channel".into(), st.channel.map_or(band.clone(), |c| format!("{c} ({band})"))));
+    }
+    if let (Some(rx), Some(tx)) = (st.rx_kbit, st.tx_kbit) {
+        net.details.push(("Speed".into(), format!("↓ {} · ↑ {} Mbit/s", rx / 1000, tx / 1000)));
+    }
     if let Some(t) = st.connected_time {
         net.details.push(("Connected for".into(), span(t)));
     }
@@ -740,6 +808,7 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     let mut address =
         node(id("address"), "address", title, sub, if addr.is_some() { State::Ok } else { State::Idle }, "", "network");
     address.details = n.addresses.iter().map(|a| ("IPv4".to_string(), format!("{}/{}", a.ip, a.prefix))).collect();
+    address.details.extend(n.ipv6.iter().map(|a| ("IPv6".to_string(), a.clone())));
     nodes.push(address);
 
     // The gateway
@@ -775,14 +844,26 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         sub,
         if n.dns.is_empty() { State::Idle } else { State::Ok },
         "",
-        "globe",
+        "search",
     );
     dns.details = n.dns.iter().map(|s| ("nameserver".to_string(), s.clone())).collect();
     dns.details.push(("Tested with".into(), PROBE_NAME.into()));
     nodes.push(dns);
 
+    // The Internet: a connection opened to PROBE_NAME
+    let (sub, state) = match &n.probe {
+        Some(p) if p.names => match p.internet_ms {
+            Some(ms) => (crate::model::fill(msg("answers in %1 ms"), &[format!("{ms:.0}")]), State::Ok),
+            None => (msg("no answer").to_string(), State::Ok),
+        },
+        _ => (msg("not tested").to_string(), State::Idle),
+    };
+    let mut internet = node(id("internet"), "internet", msg("Internet").to_string(), sub, state, "", "globe");
+    internet.details = vec![("Tested with".into(), format!("{PROBE_NAME}:443"))];
+    nodes.push(internet);
+
     // A finding marks its box; everything to the left of the first broken box only waits for it
-    let order = ["card", "network", "address", "gateway", "dns"];
+    let order = ["card", "network", "address", "gateway", "dns", "internet"];
     let mut broken_at: Option<usize> = None;
     for f in findings {
         let Some(nid) = &f.node else { continue };
@@ -808,7 +889,7 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         }
     }
     if n.other_route.is_some() && n.gateway.is_none() {
-        for c in ["gateway", "dns"] {
+        for c in ["gateway", "dns", "internet"] {
             if let Some(x) = nodes.iter_mut().find(|x| x.id == id(c)) {
                 x.state = State::Idle;
             }
@@ -824,7 +905,13 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         };
         edge(&id(a), &id(b), s, "")
     };
-    let edges = vec![link("dns", "gateway"), link("gateway", "address"), link("address", "network"), link("network", "card")];
+    let edges = vec![
+        link("internet", "dns"),
+        link("dns", "gateway"),
+        link("gateway", "address"),
+        link("address", "network"),
+        link("network", "card"),
+    ];
 
     let services = vec![Service {
         name: "iwd".into(),
@@ -859,7 +946,7 @@ fn offer(n: &Net, d: &mut Diagram, findings: &[Finding]) {
             }
         };
         match x.column.as_str() {
-            "network" | "address" | "gateway" | "dns" if connected => add(reconnect(n)),
+            "network" | "address" | "gateway" | "dns" | "internet" if connected => add(reconnect(n)),
             _ => {}
         }
         if x.column == "network" {
@@ -908,6 +995,9 @@ mod tests {
                 rssi: Some(-61),
                 frequency: Some(5500),
                 connected_time: Some(93143),
+                tx_kbit: Some(866_700),
+                rx_kbit: Some(780_000),
+                channel: Some(100),
             }),
             nearby: vec![
                 Seen { name: "home".into(), signal: -41, known: true },
@@ -924,9 +1014,16 @@ mod tests {
             )
             .0,
             other_route: None,
+            ipv6: vec![],
             dns: nameservers("# resolv.conf from wlp229s0\nnameserver 192.168.1.1\nnameserver fe80::1%wlp229s0\n"),
             bt_audio: None,
-            probe: Some(Probe { t: 0, gateway: "192.168.1.1".into(), gateway_ms: Some(3.2), names: true }),
+            probe: Some(Probe {
+                t: 0,
+                gateway: "192.168.1.1".into(),
+                gateway_ms: Some(3.2),
+                names: true,
+                internet_ms: Some(41.0),
+            }),
             now: 100,
         }
     }
@@ -943,8 +1040,10 @@ mod tests {
     fn a_working_connection_has_nothing_to_say() {
         let r = diagnose(&healthy());
         assert!(r.findings.is_empty(), "{:?}", kinds(&r));
-        assert_eq!(r.diagram.nodes.len(), 5);
-        assert_eq!(r.diagram.nodes[0].column, "dns");
+        assert_eq!(r.diagram.nodes.len(), 6);
+        assert_eq!(r.diagram.nodes[0].column, "internet");
+        assert_eq!(r.diagram.nodes[0].subtitle, "answers in 41 ms");
+        assert_eq!(r.diagram.nodes.iter().find(|n| n.id == "wifi:card").unwrap().subtitle, "866 Mbit/s");
         assert!(r.diagram.nodes.iter().all(|n| n.state == State::Ok));
         assert_eq!(r.diagram.nodes.iter().find(|n| n.id == "wifi:address").unwrap().subtitle, "lease: 21 h left");
         assert_eq!(r.diagram.nodes.iter().find(|n| n.id == "wifi:gateway").unwrap().subtitle, "answers in 3 ms");
@@ -959,6 +1058,24 @@ mod tests {
     }
 
     #[test]
+    fn names_found_but_no_way_out_is_the_internet() {
+        let mut n = healthy();
+        n.probe = Some(Probe { t: 0, gateway: "192.168.1.1".into(), gateway_ms: Some(2.0), names: true, internet_ms: None });
+        let r = diagnose(&n);
+        assert_eq!(kinds(&r), ["no-internet"]);
+        assert_eq!(state(&r, "internet"), State::Error);
+        assert_eq!(state(&r, "dns"), State::Ok);
+    }
+
+    #[test]
+    fn global_ipv6_addresses_stable_first() {
+        let a = addresses6(
+            r#"[{"addr_info":[{"family":"inet6","local":"2001:db8::aa","prefixlen":64,"scope":"global","temporary":true},{"family":"inet6","local":"2001:db8::1","prefixlen":64,"scope":"global"},{"family":"inet6","local":"fe80::1","prefixlen":64,"scope":"link"}]}]"#,
+        );
+        assert_eq!(a, ["2001:db8::1/64", "2001:db8::aa/64"]);
+    }
+
+    #[test]
     fn the_first_broken_box_is_the_cause_and_the_rest_waits() {
         let mut n = healthy();
         n.addresses.clear();
@@ -967,6 +1084,7 @@ mod tests {
         assert_eq!(state(&r, "address"), State::Error);
         assert_eq!(state(&r, "gateway"), State::Idle);
         assert_eq!(state(&r, "dns"), State::Idle);
+        assert_eq!(state(&r, "internet"), State::Idle);
         assert_eq!(state(&r, "network"), State::Ok);
         assert_eq!(r.findings[0].action.as_ref().unwrap().verb, "wifi-reconnect");
         assert_eq!(r.findings[0].text, "Connected to home, but the network gave no address: nothing can go through.");
@@ -987,9 +1105,9 @@ mod tests {
         n.probe = None;
         assert!(diagnose(&n).findings.is_empty());
         assert_eq!(diagnose(&n).diagram.nodes.iter().find(|x| x.id == "wifi:gateway").unwrap().subtitle, "not tested");
-        n.probe = Some(Probe { t: 0, gateway: "192.168.1.1".into(), gateway_ms: None, names: false });
+        n.probe = Some(Probe { t: 0, gateway: "192.168.1.1".into(), gateway_ms: None, names: false, internet_ms: None });
         assert_eq!(kinds(&diagnose(&n)), ["gateway-silent"]);
-        n.probe = Some(Probe { t: 0, gateway: "192.168.1.1".into(), gateway_ms: Some(2.0), names: false });
+        n.probe = Some(Probe { t: 0, gateway: "192.168.1.1".into(), gateway_ms: Some(2.0), names: false, internet_ms: None });
         let r = diagnose(&n);
         assert_eq!(kinds(&r), ["names-failing"]);
         assert_eq!(state(&r, "dns"), State::Error);

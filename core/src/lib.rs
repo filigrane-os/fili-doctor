@@ -10,4 +10,5 @@ pub mod monitor;
 pub mod pw;
 pub mod sound;
 pub mod stack;
+pub mod syslog;
 pub mod wifi;
