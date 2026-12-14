@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The Wi-Fi as a diagram (Name resolution → Gateway → Address → Network → Card) from iwd, `ip` and /etc/resolv.conf,
   with one ping of the gateway and one name looked up when asked; repairs: reconnect, connect to a known network, turn

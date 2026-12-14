@@ -76,3 +76,4 @@ Rust, Qt 6 (declarative, SVG) and the kit [`fili-ui`](https://github.com/filigra
 | Version | Window CPU (idle) | Window RAM |
 |---|---:|---:|
 | 0.1.0 | 0 % | 184 MB (+ 7 MB for `pw-dump --monitor`) |
+| 0.2.0 | 0 % | 174 MB (+ 7 MB for `pw-dump --monitor`) |
