@@ -79,14 +79,56 @@ ApplicationWindow {
     function check() { doctor.check(); }
     // A click on an action: at once when it interrupts nothing, else after the user read what it interrupts
     function ask(f) {
-        if (!f || !f.action || running !== "")
+        if (f)
+            askAction(f.action);
+    }
+    // The same for an action of a card; a greyed one (blocked) never runs
+    function askAction(a) {
+        if (!a || a.blocked !== "" || running !== "")
             return;
-        if (f.action.interrupts === "" && !f.action.root)
-            go(f.action);
+        if (a.interrupts === "" && !a.root)
+            go(a);
         else {
-            asking = f.action;
+            asking = a;
             confirm.open();
         }
+    }
+    // Hover text of an action: its whole label, then why it cannot run, or what it interrupts
+    function actionTip(a) {
+        if (!a)
+            return "";
+        const why = a.blocked !== "" ? say(a.blocked_template, a.blocked_args) : Fili.tr(a.interrupts);
+        return say(a.label_template, a.label_args) + (why ? "\n" + why : "");
+    }
+    // Everything a card or a service can do, as a menu at (x, y) of `item`; the last entry opens the details, which say
+    // why a greyed one cannot run
+    property var menuActions: []
+    property string menuOnOpen: ""
+    property string menuNode: ""
+    function openActions(item, x, y, actions, nodeId) {
+        if (!actions || actions.length === 0)
+            return;
+        hideTip(item);
+        menuActions = actions;
+        menuNode = nodeId || "";
+        const list = actions.map((a, i) => ({
+            id: "a" + i,
+            label: say(a.label_template, a.label_args),
+            enabled: a.blocked === "" && running === "",
+            iconName: a.blocked !== "" ? "lock" : "",
+            hint: a.fixes !== "" ? Fili.tr("repair") : ""
+        }));
+        if (menuNode !== "") {
+            list.push({ separator: true });
+            list.push({ id: "details", label: actions.some(a => a.blocked !== "") ? Fili.tr("Why Some Are Unavailable…") : Fili.tr("Show the Details") });
+        }
+        const p = item.mapToItem(actionMenu.parent, x, y);
+        actionMenu.open(p.x, p.y, list);
+    }
+    function show(id) {
+        selectedId = id;
+        if (page !== "sound")
+            page = "sound";
     }
     function go(a) {
         result = { ok: true, label: say(a.label_template, a.label_args), said: "", undo: false };
@@ -141,6 +183,12 @@ ApplicationWindow {
     onReportChanged: {
         Qt.callLater(publishContext);
         Qt.callLater(dropGone);
+        if (menuOnOpen !== "" && report && report.diagram) {
+            const id = menuOnOpen, n = report.diagram.nodes.concat(report.inputs ? report.inputs.nodes : []).find(x => x.id === id);
+            menuOnOpen = "";
+            if (n)
+                Qt.callLater(() => openActions(scene, scene.width / 2, scene.height / 3, n.actions, n.id));
+        }
     }
     Component.onCompleted: {
         // `--page NAME`, `--node ID`: what the window opens on
@@ -149,6 +197,8 @@ ApplicationWindow {
             page = value("--page");
         if (value("--node") !== "")
             selectedId = value("--node");
+        // `--menu ID`: the list of what a card can do, open once the report is in (to look at it, as --shot does)
+        menuOnOpen = value("--menu");
         check();
         if (args.indexOf("--shot") < 0)
             doctor.follow(true);
@@ -235,7 +285,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+R"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "Ctrl+Z"; onActivated: win.runAction("undo") }
-    Shortcut { sequence: "Escape"; enabled: !about.visible && !windowPanel.visible && !confirm.visible; onActivated: win.runAction("close-details") }
+    Shortcut { sequence: "Escape"; enabled: !about.visible && !windowPanel.visible && !confirm.visible && !actionMenu.visible; onActivated: win.runAction("close-details") }
     Shortcut { sequence: "Ctrl+B"; onActivated: win.runAction("toggle-sidebar") }
     Shortcut { sequence: "Ctrl+Shift+L"; onActivated: win.runAction("debug") }
     Shortcut { sequence: "Ctrl+Shift+W"; enabled: win.windowButtons; onActivated: win.runAction("window-actions") }
@@ -431,6 +481,15 @@ ApplicationWindow {
             appName: "Synoptique"
             tagline: Fili.tr("The sound of this computer as a diagram, and what repairs it")
             iconSource: "qrc:/qt/qml/Fili/Doctor/icons/fili-doctor.svg"
+        }
+        FiliMenu {
+            id: actionMenu
+            onActivated: id => {
+                if (id === "details")
+                    win.show(win.menuNode);
+                else
+                    win.askAction(win.menuActions[parseInt(id.slice(1))]);
+            }
         }
         FiliTooltip { id: tooltip }
     }

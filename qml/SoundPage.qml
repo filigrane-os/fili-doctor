@@ -106,9 +106,13 @@ Page {
                     Text { text: chip.modelData.name; font.family: FiliTheme.mono; font.pixelSize: FiliTheme.sizeSmall; color: FiliTheme.text; anchors.verticalCenter: parent.verticalCenter }
                     Text { text: Fili.tr(chip.modelData.word); font.family: FiliTheme.font; font.pixelSize: FiliTheme.sizeSmall; font.weight: FiliTheme.weightAccent; color: chip.ink; anchors.verticalCenter: parent.verticalCenter }
                 }
+                // A click or a right click lists what the service can do (restart WirePlumber, stop the extra one)
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: (chip.modelData.actions || []).length ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: mouse => page.win.openActions(chip, mouse.x, mouse.y, chip.modelData.actions || [], "")
                     onContainsMouseChanged: containsMouse && chip.modelData.pid ? page.win.showTip(chip, Fili.tr("Process %1").replace("%1", chip.modelData.pid)) : page.win.hideTip(chip)
                 }
             }

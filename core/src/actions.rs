@@ -76,10 +76,12 @@ fn node_id(g: &Graph, name: &str) -> Result<u32, String> {
 fn set_default(name: &str) -> Res {
     let g = Graph::read()?;
     let id = node_id(&g, name)?;
-    let before = g.default_sink.clone();
+    // A microphone is the default input, the rest the default output
+    let input = g.by_name(name).is_some_and(|n| n.is_source());
+    let (what, before) = if input { ("input", g.default_source.clone()) } else { ("output", g.default_sink.clone()) };
     sh("wpctl", &["set-default", &id.to_string()])?;
     let undo = if before.is_empty() || before == name { Vec::new() } else { vec!["set-default".into(), before.clone()] };
-    Ok(Done { said: format!("default output: {name} (was {})", if before.is_empty() { "none" } else { &before }), undo })
+    Ok(Done { said: format!("default {what}: {name} (was {})", if before.is_empty() { "none" } else { &before }), undo })
 }
 
 fn unmute(name: &str) -> Res {

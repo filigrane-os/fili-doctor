@@ -38,6 +38,9 @@ pub struct Node {
     pub icon: String,
     /// Technical names on demand: the detail panel (PipeWire name, id, driver, properties)
     pub details: Vec<(String, String)>,
+    /// What can be done to it: first the repairs of its findings, then what it offers (button under the card, right
+    /// click, detail panel)
+    pub actions: Vec<Action>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -57,6 +60,8 @@ pub struct Service {
     /// "running", "stuck", "stopped", "restarting"
     pub word: String,
     pub pid: Option<u32>,
+    /// The same as a node's: repairs first, then what it offers
+    pub actions: Vec<Action>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -69,7 +74,7 @@ pub struct Diagram {
 }
 
 /// What a button does: a named action of `fili-doctor` with its arguments (`fili-doctor ACTION ARGS...`)
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct Action {
     pub verb: String,
     pub args: Vec<String>,
@@ -82,6 +87,13 @@ pub struct Action {
     pub interrupts: String,
     /// Runs a root command (sv): asks in the window with the exact command, needs --yes on the command line
     pub root: bool,
+    /// The id of the finding it repairs, empty for an action that is only offered
+    pub fixes: String,
+    /// Why it cannot run now and what would let it run: "Nothing is plugged in here: plug in headphones first." Empty: it
+    /// can run. A blocked action is still listed, greyed, so that the user learns what is missing.
+    pub blocked: String,
+    pub blocked_template: String,
+    pub blocked_args: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]

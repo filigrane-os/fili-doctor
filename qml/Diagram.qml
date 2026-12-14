@@ -12,7 +12,10 @@ Item {
     property var diagram: null
     // Columns that have a card, in their fixed order
     readonly property var columns: diagram ? diagram.columns.filter(c => diagram.nodes.some(n => n.column === c.id)) : []
+    // The top of a card (its name and state, where the links meet it); a card with an action has its button under it
     readonly property int cardHeight: 52
+    readonly property int actionHeight: 30
+    function heightOf(n) { return cardHeight + ((n.actions || []).length ? actionHeight : 0); }
     readonly property int gap: FiliTheme.space3
     // Room between two columns for the lines and their words
     readonly property int lane: 40
@@ -21,7 +24,7 @@ Item {
     readonly property real colWidth: columns.length === 0 ? 0 : Math.max(136, Math.min(240, (availableWidth - lane * (columns.length - 1)) / columns.length))
     // id → {x, y} of every card
     readonly property var place: layout()
-    implicitHeight: Object.keys(place).reduce((h, k) => Math.max(h, place[k].y + cardHeight), 0)
+    implicitHeight: Object.keys(place).reduce((h, k) => Math.max(h, place[k].y + place[k].h), 0)
     implicitWidth: columns.length * colWidth + Math.max(0, columns.length - 1) * lane
 
     // Column by column: a card wants the middle of what feeds it, then the cards of a column are pushed down so they never
@@ -37,14 +40,14 @@ Item {
             const cards = diagram.nodes.filter(n => n.column === c.id).map((n, order) => {
                 const from = (feeds[n.id] || []).filter(f => out[f] !== undefined);
                 const want = from.length ? from.reduce((s, f) => s + out[f].y, 0) / from.length : Infinity;
-                return { id: n.id, want: want, order: order };
+                return { id: n.id, want: want, order: order, h: dia.heightOf(n) };
             });
             cards.sort((a, b) => a.want === b.want ? a.order - b.order : a.want - b.want);
             let next = 0;
             for (const k of cards) {
                 const y = Math.max(next, k.want === Infinity ? next : k.want);
-                out[k.id] = { x: i * (colWidth + lane), y: y };
-                next = y + cardHeight + gap;
+                out[k.id] = { x: i * (colWidth + lane), y: y, h: k.h };
+                next = y + k.h + gap;
             }
         });
         return out;
@@ -146,7 +149,8 @@ Item {
             x: dia.place[modelData.id] ? dia.place[modelData.id].x : 0
             y: dia.place[modelData.id] ? dia.place[modelData.id].y : 0
             width: dia.colWidth
-            height: dia.cardHeight
+            headHeight: dia.cardHeight
+            height: dia.heightOf(modelData)
         }
     }
 }

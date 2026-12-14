@@ -15,13 +15,17 @@ Two programs:
 Fixed columns, read left to right: applications, routing, effects, outputs, cards, devices; and below, what records.
 A card is level with what feeds it, so the picture is the same every time. A broken link is dashed in red with its word on
 it. A card opens its details: what it is, what is wrong with it, and its technical names (PipeWire node, card, route).
+Under each card, its action: the repair when something is wrong with it, else what it can do ("Actions…" when there
+are several). A right click (or the Menu key) lists everything a card or a service can do; what cannot run now is greyed
+with a lock, and its details say why and what would let it run ("Nothing is plugged into the headphones: plug them in
+first").
 
 Opening the window changes nothing. While it is open, it follows the sound graph (`pw-dump --monitor`), without polling.
 An action that interrupts something (restarting the sound, stopping a process) says so and waits for a confirmation. The
 page Actions lists every change made, from the window, Lia or the command line; a change of the default output can be
 undone.
 
-Arguments: `--page sound|actions`, `--node ID`, `--no-header`, `--no-footer`.
+Arguments: `--page sound|actions`, `--node ID`, `--menu ID` (what that card can do), `--no-header`, `--no-footer`.
 
 ## Command line
 

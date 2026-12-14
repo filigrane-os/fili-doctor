@@ -47,6 +47,7 @@ pub fn diagnose(g: &Graph, s: &Stack) -> Report {
     let mut diagrams = vec![sound.outputs(&findings), sound.inputs()];
     for d in &mut diagrams {
         mark(d, &findings);
+        sound.offer(d, &findings);
     }
     let inputs = diagrams.pop();
     Report { diagram: diagrams.remove(0), inputs, findings }
@@ -105,7 +106,17 @@ pub const ICONS: &[&str] = &[
 
 fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {
     debug_assert!(ICONS.contains(&icon), "icon {icon:?} missing from sound::ICONS");
-    Node { id, column: column.into(), title, subtitle, state, word: word.into(), icon: icon.into(), details: Vec::new() }
+    Node {
+        id,
+        column: column.into(),
+        title,
+        subtitle,
+        state,
+        word: word.into(),
+        icon: icon.into(),
+        details: Vec::new(),
+        actions: Vec::new(),
+    }
 }
 
 fn edge(from: &str, to: &str, state: State, word: &str) -> Edge {
@@ -280,7 +291,13 @@ impl<'a> Sound<'a> {
                 Some(_) if c.procs.len() > 1 => (State::Warning, msg("twice")),
                 Some(_) => (State::Ok, msg("running")),
             };
-            out.push(crate::model::Service { name: c.name.clone(), state, word: word.into(), pid: p.map(|p| p.pid) });
+            out.push(crate::model::Service {
+                name: c.name.clone(),
+                state,
+                word: word.into(),
+                pid: p.map(|p| p.pid),
+                actions: Vec::new(),
+            });
         }
         out
     }
@@ -580,6 +597,7 @@ impl<'a> Sound<'a> {
             label_args: Vec::new(),
             interrupts: RESTART_INTERRUPTS.into(),
             root: false,
+            ..Default::default()
         }
     }
 
@@ -623,6 +641,7 @@ impl<'a> Sound<'a> {
                     label_args: Vec::new(),
                     interrupts: msg("Sound may stop for a moment.").into(),
                     root: false,
+                    ..Default::default()
                 };
                 out.push(finding(
                     &format!("twice:{}", c.name),
@@ -649,6 +668,7 @@ impl<'a> Sound<'a> {
             label_args: vec![self.title(b)],
             interrupts: String::new(),
             root: false,
+            ..Default::default()
         };
         match def {
             None if self.outputs_iter().next().is_some() || !self.effects.is_empty() => {
@@ -682,6 +702,7 @@ impl<'a> Sound<'a> {
                     label_args: vec![self.title(n)],
                     interrupts: String::new(),
                     root: false,
+                    ..Default::default()
                 };
                 let t = if n.mute {
                     msg("The default output, %1, is muted.")
@@ -762,6 +783,7 @@ impl<'a> Sound<'a> {
                 label_args: vec![self.title(s), self.title(d)],
                 interrupts: String::new(),
                 root: false,
+                ..Default::default()
             });
             out.push(finding(
                 &format!("link-nothing:{}", s.id),
@@ -799,6 +821,7 @@ impl<'a> Sound<'a> {
                         label_args: vec![h.program.clone()],
                         interrupts: msg("Sound may stop for a moment.").into(),
                         root: false,
+                        ..Default::default()
                     },
                 ),
                 None => (msg("A sound card was busy %1 min ago: another program held it."), vec![mins], self.restart()),
@@ -824,6 +847,7 @@ impl<'a> Sound<'a> {
                 label_args: vec![c.description.clone()],
                 interrupts: String::new(),
                 root: false,
+                ..Default::default()
             };
             out.push(finding(
                 &format!("card-off:{}", c.id),
@@ -862,6 +886,7 @@ impl<'a> Sound<'a> {
                 label_args: Vec::new(),
                 interrupts: msg("The headset is silent for a second.").into(),
                 root: false,
+                ..Default::default()
             });
             out.push(finding(
                 &format!("bluetooth-call-mode:{}", c.id),
@@ -893,6 +918,7 @@ impl<'a> Sound<'a> {
                 label_args: vec![self.title(c)],
                 interrupts: String::new(),
                 root: false,
+                ..Default::default()
             });
             out.push(finding(
                 "remembered-gone",
@@ -916,6 +942,7 @@ impl<'a> Sound<'a> {
                 label_args: vec![n.name.clone()],
                 interrupts: String::new(),
                 root: false,
+                ..Default::default()
             });
             out.push(finding(
                 &format!("remembered-virtual:{}", n.id),
@@ -947,7 +974,250 @@ fn finding(
         template: template.into(),
         args: args.to_vec(),
         text: fill(template, args),
-        action,
+        action: action.map(|mut a| {
+            a.fixes = id.into();
+            a
+        }),
+    }
+}
+
+/// An action offered on a card, with its label in English (`template`, %1… filled by `args`)
+fn act(verb: &str, args: &[String], template: &'static str, label_args: &[String], interrupts: &str) -> Action {
+    Action {
+        verb: verb.into(),
+        args: args.to_vec(),
+        label: fill(template, label_args),
+        label_template: template.into(),
+        label_args: label_args.to_vec(),
+        interrupts: interrupts.into(),
+        ..Default::default()
+    }
+}
+
+/// The same action, greyed: why it cannot run now and what would let it run
+fn blocked(mut a: Action, template: &'static str, args: &[String]) -> Action {
+    a.blocked = fill(template, args);
+    a.blocked_template = template.into();
+    a.blocked_args = args.to_vec();
+    a
+}
+
+/// The service a finding about no node is about: the chip of the band it shows on
+fn service_of(f: &Finding) -> &str {
+    match f.kind.as_str() {
+        "wireplumber-stopped" | "wireplumber-stuck" => "wireplumber",
+        "twice" => f.id.split_once(':').map(|(_, s)| s).unwrap_or(""),
+        "card-busy" => "pipewire",
+        _ => "",
+    }
+}
+
+impl Sound<'_> {
+    /// What every card and every service chip can do: the repairs of its findings first (and of the findings of a card
+    /// that a broken link joins to it: the gone output shows how to send Chrome elsewhere), then what it offers
+    pub fn offer(&self, d: &mut Diagram, findings: &[Finding]) {
+        let broken: Vec<(String, String)> =
+            d.edges.iter().filter(|e| e.state == State::Error).map(|e| (e.from.clone(), e.to.clone())).collect();
+        for n in &mut d.nodes {
+            let mut out: Vec<Action> = Vec::new();
+            for f in findings {
+                let Some(on) = &f.node else { continue };
+                let joined = broken.iter().any(|(a, b)| (a == on && *b == n.id) || (b == on && *a == n.id));
+                if (*on == n.id || joined)
+                    && let Some(a) = &f.action
+                    && !out.contains(a)
+                {
+                    out.push(a.clone());
+                }
+            }
+            for a in self.offered(n) {
+                if !out.iter().any(|o| o.verb == a.verb && o.args == a.args) {
+                    out.push(a);
+                }
+            }
+            n.actions = out;
+        }
+        for s in &mut d.services {
+            s.actions = findings.iter().filter(|f| service_of(f) == s.name).filter_map(|f| f.action.clone()).collect();
+            if s.name == "wireplumber" && !s.actions.iter().any(|a| a.verb == "restart-sound") {
+                s.actions.push(self.restart());
+            }
+        }
+    }
+
+    // What a card offers by what it is, whatever is wrong
+    fn offered(&self, n: &Node) -> Vec<Action> {
+        let g = self.g;
+        let mut out = Vec::new();
+        let pw = n.id.strip_prefix("node:").and_then(|i| i.parse::<u32>().ok()).and_then(|i| g.node(i));
+        let real: Vec<&PwNode> = self.outputs_iter().filter(|o| !o.is_virtual_sink()).collect();
+        match (n.column.as_str(), pw) {
+            ("apps", Some(s)) if s.is_output_stream() => {
+                let now: Vec<u32> = g.targets(s.id);
+                let title = self.title(s);
+                let mut any = false;
+                for o in self.effects.iter().map(|(e, _)| *e).chain(real.iter().copied()) {
+                    if now.contains(&o.id) || self.effect_hides(o) {
+                        continue;
+                    }
+                    any = true;
+                    let a = act("move-stream", &[s.id.to_string(), o.name.clone()], msg("Send to %1"), &[self.title(o)], "");
+                    out.push(if self.unplugged(o) {
+                        blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[self.title(o)])
+                    } else {
+                        a
+                    });
+                }
+                if !any {
+                    out.push(blocked(
+                        act("move-stream", &[], msg("Send to another output"), &[], ""),
+                        msg("%1 has no other output to go to: plug in headphones or turn on a sound card."),
+                        &[title],
+                    ));
+                }
+            }
+            ("routing", _) => {
+                for o in self.effects.iter().map(|(e, _)| *e).chain(real.iter().copied()) {
+                    if self.effect_hides(o) {
+                        continue;
+                    }
+                    let a = act("set-default", &[o.name.clone()], msg("Play through %1"), &[self.title(o)], "");
+                    out.push(if g.default_sink == o.name {
+                        blocked(a, msg("%1 is already the default output."), &[self.title(o)])
+                    } else if self.unplugged(o) {
+                        blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[self.title(o)])
+                    } else {
+                        a
+                    });
+                }
+            }
+            ("effects", Some(e)) => {
+                out.push(self.make_default(e));
+                let mut r = self.restart();
+                r.label = msg("Load the effects again").into();
+                r.label_template = r.label.clone();
+                out.push(r);
+            }
+            ("outputs", Some(o)) => {
+                if let Some((e, _)) = self.effects.iter().find(|(_, out)| out.is_some_and(|x| g.targets(x.id).contains(&o.id))) {
+                    out.push(blocked(
+                        act("set-default", &[], msg("Play through this output"), &[], ""),
+                        msg("It plays through its sound effects: choose %1 instead."),
+                        &[self.title(e)],
+                    ));
+                } else {
+                    out.push(self.make_default(o));
+                }
+                if o.is_silent() {
+                    out.push(act("unmute", &[o.name.clone()], msg("Turn the sound on"), &[], ""));
+                }
+                if o.is_virtual_sink() {
+                    let a = act(
+                        "remove-output",
+                        &[o.name.clone()],
+                        msg("Remove this virtual output"),
+                        &[],
+                        msg("Applications that play to it go to the default output."),
+                    );
+                    out.push(if o.prop("pulse.module.id").is_empty() {
+                        blocked(a, msg("A program made it, not the sound service: close that program."), &[])
+                    } else {
+                        a
+                    });
+                }
+            }
+            ("outputs", None) if n.id.starts_with("hidden:") => {
+                if let Some((e, _)) = self.effects.iter().find(|(e, _)| n.id == format!("hidden:{}", self.hidden_name(e))) {
+                    out.push(blocked(
+                        act("set-default", &[], msg("Play through this output"), &[], ""),
+                        msg("It plays through its sound effects: choose %1 instead."),
+                        &[self.title(e)],
+                    ));
+                }
+            }
+            ("inputs", Some(m)) => {
+                let a = act("set-default", &[m.name.clone()], msg("Record from this input"), &[], "");
+                out.push(if g.default_source == m.name {
+                    blocked(a, msg("%1 is already the default input."), &[self.title(m)])
+                } else {
+                    a
+                });
+                if m.is_silent() {
+                    out.push(act("unmute", &[m.name.clone()], msg("Turn the sound on"), &[], ""));
+                }
+            }
+            ("cards", None) => {
+                let Some(c) = n.id.strip_prefix("card:").and_then(|i| i.parse::<u32>().ok()).and_then(|i| g.device(i)) else {
+                    return out;
+                };
+                let current = c.profile.as_ref().map(|p| p.index);
+                // Turning the card off is never the first thing offered
+                let mut off = None;
+                for p in c.profiles.iter().filter(|p| Some(p.index) != current) {
+                    let name = if p.description.is_empty() { p.name.clone() } else { p.description.clone() };
+                    if p.name == "off" {
+                        off = Some(act(
+                            "set-profile",
+                            &[c.id.to_string(), p.index.to_string()],
+                            msg("Turn off %1"),
+                            &[c.description.clone()],
+                            msg("Sound through this card stops."),
+                        ));
+                    } else if p.sinks + p.sources > 0 {
+                        let a = act(
+                            "set-profile",
+                            &[c.id.to_string(), p.index.to_string()],
+                            msg("Use %1"),
+                            &[name.clone()],
+                            msg("Sound through this card stops for a moment."),
+                        );
+                        out.push(if p.available == "no" {
+                            blocked(a, msg("Nothing is plugged in for %1: plug in the screen or the device first."), &[name])
+                        } else {
+                            a
+                        });
+                    }
+                }
+                out.extend(off);
+            }
+            ("devices", None) if n.word == msg("unplugged") => {
+                out.push(blocked(
+                    act("set-default", &[], msg("Play through %1"), &[n.title.clone()], ""),
+                    msg("Nothing is plugged in here: plug in headphones or speakers first."),
+                    &[],
+                ));
+            }
+            _ => {}
+        }
+        out
+    }
+
+    // "Play through this output", greyed when it already is the default or nothing is plugged into it
+    fn make_default(&self, o: &PwNode) -> Action {
+        let a = act("set-default", &[o.name.clone()], msg("Play through this output"), &[], "");
+        if o.is_virtual_sink() {
+            blocked(a, msg("%1 is virtual: no sound comes out of it. Choose a real output."), &[self.title(o)])
+        } else if self.g.default_sink == o.name {
+            blocked(a, msg("%1 is already the default output."), &[self.title(o)])
+        } else if self.unplugged(o) {
+            blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[self.title(o)])
+        } else {
+            a
+        }
+    }
+
+    // A real output that an effect sends to: choosing it would skip the effects
+    fn effect_hides(&self, o: &PwNode) -> bool {
+        self.effects.iter().any(|(_, out)| out.is_some_and(|x| self.g.targets(x.id).contains(&o.id)))
+    }
+
+    fn hidden_name(&self, e: &PwNode) -> String {
+        self.effects
+            .iter()
+            .find(|(x, _)| x.id == e.id)
+            .and_then(|(_, o)| *o)
+            .map(|o| o.prop("target.object").to_string())
+            .unwrap_or_default()
     }
 }
 
@@ -1078,6 +1348,41 @@ mod tests {
         assert!(r.diagram.edges.iter().any(|e| e.from == "node:179" && e.state == State::Error && e.word == "no destination"));
         let wp = r.diagram.services.iter().find(|s| s.name == "wireplumber").unwrap();
         assert_eq!(wp.word, "stuck");
+        assert_eq!(wp.actions[0].verb, "restart-sound");
+        assert_eq!(wp.actions[0].fixes, "wireplumber-stuck");
+    }
+
+    // Every card says what can be done to it: its repairs first, then what it offers, greyed with the reason when it
+    // cannot run now
+    #[test]
+    fn every_card_offers_its_actions() {
+        let r = diagnose(&graph(&broken_graph()), &healthy_stack());
+        let on = |id: &str| r.diagram.nodes.iter().find(|n| n.id == id).unwrap_or_else(|| panic!("no card {id}")).actions.clone();
+        // Chrome: the repair first, and it is marked so
+        let chrome = on("node:179");
+        assert_eq!(chrome[0].verb, "move-stream");
+        assert_eq!(chrome[0].fixes, "link-nothing:179");
+        // The gone output carries the repair of what plays to it
+        let ghost = r
+            .diagram
+            .nodes
+            .iter()
+            .find(|n| n.id.starts_with("missing:") && n.actions.iter().any(|a| a.args.first().map(String::as_str) == Some("179")))
+            .is_some();
+        assert!(ghost, "the gone output does not show how to send Chrome elsewhere");
+        // A card offers its other profiles; a profile with nothing plugged in is greyed with its reason
+        for n in r.diagram.nodes.iter().filter(|n| n.column == "cards") {
+            assert!(n.actions.iter().all(|a| a.verb == "set-profile" || !a.fixes.is_empty()), "{}", n.id);
+        }
+        for a in r.diagram.nodes.iter().flat_map(|n| &n.actions) {
+            assert!(!a.label.is_empty() && !a.label.contains('%'), "{a:?}");
+            assert!(a.blocked.is_empty() || !a.blocked.contains('%'), "{a:?}");
+            // A blocked action is never runnable by accident: no repair is ever blocked
+            assert!(a.blocked.is_empty() || a.fixes.is_empty(), "{a:?}");
+        }
+        // The default output cannot be made the default again: greyed, with why
+        let def = r.diagram.nodes.iter().find(|n| n.column == "routing").unwrap();
+        assert!(def.actions.iter().all(|a| a.verb == "set-default" || !a.fixes.is_empty()));
     }
 
     fn set_default(text: &str, name: &str) -> String {
