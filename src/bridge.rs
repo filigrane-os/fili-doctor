@@ -105,6 +105,8 @@ pub mod qobject {
         #[qml_element]
         // The last check (fili_doctor::model::Report as JSON), "null" until the first one is done
         #[qproperty(QString, report, READ, NOTIFY = changed)]
+        // The same for the Wi-Fi
+        #[qproperty(QString, wifi, READ, NOTIFY = changed)]
         // The actions log, newest first ([{time, what, said, undo}]), and what "Undo" would undo now ("" when nothing)
         #[qproperty(QString, history, READ, NOTIFY = history_changed)]
         #[qproperty(QString, undoable, READ, NOTIFY = history_changed)]
@@ -135,6 +137,9 @@ pub mod qobject {
         // Checks again (in a thread); asked while a check runs, it runs once more after it
         #[qinvokable]
         fn check(self: Pin<&mut Doctor>);
+        // Checks again with the tests that send something: one ping of the gateway, one name looked up (Wi-Fi)
+        #[qinvokable]
+        fn probe(self: Pin<&mut Doctor>);
         // Runs an action of a finding (verb and its arguments as a JSON list), then checks again
         #[qinvokable]
         fn run(self: Pin<&mut Doctor>, verb: &QString, args: &QString);
@@ -427,6 +432,7 @@ impl qobject::Fili {
 
 pub struct DoctorRust {
     report: QString,
+    wifi: QString,
     history: QString,
     undoable: QString,
     recent: QString,
@@ -435,6 +441,8 @@ pub struct DoctorRust {
     checked: i64,
     // Asked while a check was running: check once more after it
     again: bool,
+    // The next check pings the gateway and looks up a name
+    probe_next: bool,
     // The pw-dump --monitor that follows the graph, and its generation (a new follow() stops the reader of the old one)
     monitor: Option<std::process::Child>,
     generation: Arc<AtomicU64>,
@@ -444,6 +452,7 @@ impl Default for DoctorRust {
     fn default() -> Self {
         Self {
             report: QString::from("null"),
+            wifi: QString::from("null"),
             history: QString::from("[]"),
             undoable: QString::default(),
             recent: QString::from("null"),
@@ -451,6 +460,7 @@ impl Default for DoctorRust {
             running: QString::default(),
             checked: 0,
             again: false,
+            probe_next: false,
             monitor: None,
             generation: Arc::new(AtomicU64::new(0)),
         }
@@ -487,6 +497,7 @@ impl qobject::Doctor {
         }
         self.as_mut().rust_mut().checking = true;
         self.as_mut().checking_changed();
+        let probe = std::mem::take(&mut self.as_mut().rust_mut().probe_next);
         let qt = self.qt_thread();
         std::thread::spawn(move || {
             // FILI_DOCTOR_REPORT=FILE: a saved report instead of this computer (pictures of a problem, tests of the window)
@@ -506,12 +517,18 @@ impl qobject::Doctor {
                     serde_json::json!({ "error": e }).to_string()
                 }
             };
+            // FILI_DOCTOR_WIFI=FILE: the same for the Wi-Fi
+            let wifi = match std::env::var_os("FILI_DOCTOR_WIFI").and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => t,
+                None => serde_json::to_string(&fili_doctor::wifi::check(probe)).unwrap_or_else(|_| "null".into()),
+            };
             let (history, undoable) = history_json();
             let recent = recent_json(&names);
             let _ = qt.queue(move |mut d| {
                 {
                     let mut r = d.as_mut().rust_mut();
                     r.report = QString::from(&text);
+                    r.wifi = QString::from(&wifi);
                     r.checked = fili_doctor::stack::now();
                     r.checking = false;
                 }
@@ -528,6 +545,11 @@ impl qobject::Doctor {
                 }
             });
         });
+    }
+
+    pub fn probe(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().probe_next = true;
+        self.check();
     }
 
     pub fn run(mut self: Pin<&mut Self>, verb: &QString, args: &QString) {
@@ -553,6 +575,10 @@ impl qobject::Doctor {
                 d.as_mut().rust_mut().running = QString::default();
                 d.as_mut().running_changed();
                 d.as_mut().finished(ok, &QString::from(&said));
+                // After a repair of the Wi-Fi, test the connection it gave
+                if verb.starts_with("wifi") || verb == "restart-iwd" || verb == "unblock-wifi" {
+                    d.as_mut().rust_mut().probe_next = true;
+                }
                 d.check();
             });
         });

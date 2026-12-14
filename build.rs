@@ -23,6 +23,11 @@ fn main() {
                 "qml/NodeCard.qml",
                 "qml/Page.qml",
                 "qml/SoundPage.qml",
+                "qml/WifiPage.qml",
+                "qml/Verdict.qml",
+                "qml/ServiceChips.qml",
+                "qml/Chain.qml",
+                "qml/Heading.qml",
             ])
             .depend("Fili.UI")
             .depend("QtQuick")

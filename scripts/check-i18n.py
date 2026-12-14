@@ -3,7 +3,7 @@
 
     scripts/check-i18n.py          (from the source tree of Synoptique (fili-doctor))
 
-Texts are written in English in the code: tr("...") / trf("...") in src/*.rs, msg("...") in core/src/sound.rs and history.rs and Fili.tr("...") / Fili.trf("...") in
+Texts are written in English in the code: tr("...") / trf("...") in src/*.rs, msg("...") in core/src/*.rs and Fili.tr("...") / Fili.trf("...") in
 qml/*.qml (and FiliHost.tr("...") in the QML of the fili-ui kit). Each catalog (i18n/<language>.json) needs an entry per text with the same %1, %2... placeholders; an entry
 that nothing uses any more is reported too. "@decimal" is the decimal separator of the language. Exit code 1 on any problem.
 """
@@ -22,8 +22,8 @@ for path in glob.glob(f"{root}/src/*.rs"):
     for m in re.finditer(r'\btrf?\(\s*"((?:[^"\\]|\\.)*)"', open(path).read()):
         texts.add(json.loads('"' + m.group(1) + '"'))
 # The words and sentences of the core, marked msg("..."): the window translates them (Main.qml, say())
-for name in ("sound", "history"):
-    core = open(f"{root}/core/src/{name}.rs").read().split("#[cfg(test)]")[0]
+for path in sorted(glob.glob(f"{root}/core/src/*.rs")):
+    core = open(path).read().split("#[cfg(test)]")[0]
     for m in re.finditer(r'\bmsg\(\s*"((?:[^"\\]|\\.)*)"', core):
         texts.add(json.loads('"' + m.group(1) + '"'))
 for path in glob.glob(f"{root}/qml/*.qml"):

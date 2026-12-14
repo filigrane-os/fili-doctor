@@ -87,6 +87,8 @@ pub struct Action {
     pub interrupts: String,
     /// Runs a root command (sv): asks in the window with the exact command, needs --yes on the command line
     pub root: bool,
+    /// The root command it runs, shown before it does: "sudo sv restart iwd"
+    pub command: String,
     /// The id of the finding it repairs, empty for an action that is only offered
     pub fixes: String,
     /// Why it cannot run now and what would let it run: "Nothing is plugged in here: plug in headphones first." Empty: it

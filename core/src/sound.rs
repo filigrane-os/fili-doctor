@@ -109,10 +109,18 @@ pub const ICONS: &[&str] = &[
     "mic",
     "square-dashed",
     "circle-off",
+    // Wi-Fi (wifi.rs) and Bluetooth (bluetooth.rs)
+    "wifi",
+    "globe",
+    "router",
+    "network",
+    "keyboard",
+    "mouse",
+    "pointer",
 ];
 
-fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {
-    debug_assert!(ICONS.contains(&icon), "icon {icon:?} missing from sound::ICONS");
+pub(crate) fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {
+    debug_assert!(ICONS.contains(&icon), "icon {icon:?} missing from sound::ICONS (every domain)");
     Node {
         id,
         column: column.into(),
@@ -126,7 +134,7 @@ fn node(id: String, column: &str, title: String, subtitle: String, state: State,
     }
 }
 
-fn edge(from: &str, to: &str, state: State, word: &str) -> Edge {
+pub(crate) fn edge(from: &str, to: &str, state: State, word: &str) -> Edge {
     Edge { from: from.into(), to: to.into(), state, word: word.into() }
 }
 
@@ -964,7 +972,7 @@ impl<'a> Sound<'a> {
     }
 }
 
-fn finding(
+pub(crate) fn finding(
     id: &str,
     kind: &str,
     state: State,
@@ -989,7 +997,7 @@ fn finding(
 }
 
 /// An action offered on a card, with its label in English (`template`, %1… filled by `args`)
-fn act(verb: &str, args: &[String], template: &'static str, label_args: &[String], interrupts: &str) -> Action {
+pub(crate) fn act(verb: &str, args: &[String], template: &'static str, label_args: &[String], interrupts: &str) -> Action {
     Action {
         verb: verb.into(),
         args: args.to_vec(),
@@ -1002,7 +1010,7 @@ fn act(verb: &str, args: &[String], template: &'static str, label_args: &[String
 }
 
 /// The same action, greyed: why it cannot run now and what would let it run
-fn blocked(mut a: Action, template: &'static str, args: &[String]) -> Action {
+pub(crate) fn blocked(mut a: Action, template: &'static str, args: &[String]) -> Action {
     a.blocked = fill(template, args);
     a.blocked_template = template.into();
     a.blocked_args = args.to_vec();

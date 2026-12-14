@@ -12,7 +12,7 @@
 // fili-doctor log                                the actions run, with how to undo them
 // fili-doctor recent [--json]                    what happened to the sound in the last 7 days (restarts, wake-ups, changes)
 use fili_doctor::model::{Report, State};
-use fili_doctor::{actions, history, sound};
+use fili_doctor::{actions, history, sound, wifi};
 use std::os::unix::process::CommandExt;
 use std::{env, fs, process};
 
@@ -51,6 +51,9 @@ fn main() {
             0
         }
         Some(v) if actions::VERBS.contains(&v) => {
+            if !allowed(v, &rest) {
+                process::exit(2);
+            }
             let a: Vec<String> = rest.into_iter().filter(|a| a != "--yes").collect();
             act(v, &a)
         }
@@ -75,12 +78,14 @@ fn window(args: &[String]) -> i32 {
     1
 }
 
-fn domain(args: &[String]) -> Result<bool, i32> {
+/// The domain named on the command line (sound by default), and --json
+fn domain(args: &[String]) -> Result<(&'static str, bool), i32> {
     let json = args.iter().any(|a| a == "--json");
     match args.iter().find(|a| !a.starts_with("--")).map(String::as_str) {
-        None | Some("sound") => Ok(json),
-        Some("wifi" | "bluetooth") => {
-            eprintln!("fili-doctor: this domain is not there yet (sound only)");
+        None | Some("sound") => Ok(("sound", json)),
+        Some("wifi") => Ok(("wifi", json)),
+        Some("bluetooth") => {
+            eprintln!("fili-doctor: this domain is not there yet (sound and wifi)");
             Err(2)
         }
         Some(d) => {
@@ -90,47 +95,55 @@ fn domain(args: &[String]) -> Result<bool, i32> {
     }
 }
 
-fn report() -> Result<Report, i32> {
-    sound::check().map_err(|e| {
-        eprintln!("fili-doctor: {e}");
-        2
-    })
+/// A check of one domain; the command line always runs the tests that send something (ping, name lookup)
+fn report(domain: &str) -> Result<Report, i32> {
+    match domain {
+        "wifi" => Ok(wifi::check(true)),
+        _ => sound::check().map_err(|e| {
+            eprintln!("fili-doctor: {e}");
+            2
+        }),
+    }
 }
 
 fn check(args: &[String]) -> i32 {
-    let json = match domain(args) {
+    let (domain, json) = match domain(args) {
         Ok(j) => j,
         Err(c) => return c,
     };
-    let r = match report() {
+    let r = match report(domain) {
         Ok(r) => r,
         Err(c) => return c,
     };
     if json {
         println!("{}", serde_json::to_string_pretty(&r.findings).unwrap_or_default());
     } else if r.findings.is_empty() {
-        println!("sound: nothing wrong found");
+        println!("{domain}: nothing wrong found");
     } else {
         for f in &r.findings {
             let mark = if f.state == State::Error { "✗" } else { "!" };
             println!("{mark} {}", f.text);
             if let Some(a) = &f.action {
                 let warn = if a.interrupts.is_empty() { String::new() } else { format!(" ({})", a.interrupts) };
-                println!("    → {}{warn}: fili-doctor fix {}", a.label, f.id);
+                if a.blocked.is_empty() {
+                    println!("    → {}{warn}: fili-doctor fix {}", a.label, f.id);
+                } else {
+                    println!("    → {}", a.blocked);
+                }
             }
         }
     }
     if args.iter().any(|a| a == "--incident") {
-        incident(&r);
+        incident(domain, &r);
     }
     if r.findings.is_empty() { 0 } else { 1 }
 }
 
 /// Hands what is wrong to fili-incident, which notifies it once an hour at most (nothing when it is not installed)
-fn incident(r: &Report) {
+fn incident(domain: &str, r: &Report) {
     let Some(message) = r.incident_message() else { return };
     let _ = process::Command::new("fili-incident")
-        .args(["system", "sound", &message])
+        .args(["system", domain, &message])
         .stdin(process::Stdio::null())
         .stdout(process::Stdio::null())
         .stderr(process::Stdio::null())
@@ -153,11 +166,11 @@ fn recent(args: &[String]) -> i32 {
 }
 
 fn graph(args: &[String]) -> i32 {
-    let json = match domain(args) {
+    let (domain, json) = match domain(args) {
         Ok(j) => j,
         Err(c) => return c,
     };
-    let r = match report() {
+    let r = match report(domain) {
         Ok(r) => r,
         Err(c) => return c,
     };
@@ -197,15 +210,27 @@ fn fix(args: &[String]) -> i32 {
         eprintln!("{USAGE}");
         return 2;
     };
-    match actions::fix(id) {
-        Ok(d) => {
-            println!("{}", d.said);
-            0
-        }
+    let a = match actions::repair_of(id) {
+        Ok(a) => a,
         Err(e) => {
             eprintln!("fili-doctor: {e}");
-            1
+            return 1;
         }
+    };
+    if !allowed(&a.verb, args) {
+        return 2;
+    }
+    act(&a.verb, &a.args)
+}
+
+/// A root action runs only with --yes, after saying what it runs
+fn allowed(verb: &str, args: &[String]) -> bool {
+    match actions::root_command(verb) {
+        Some(cmd) if !args.iter().any(|a| a == "--yes") => {
+            eprintln!("fili-doctor: {verb} runs `{cmd}` as root: add --yes to run it");
+            false
+        }
+        _ => true,
     }
 }
 
