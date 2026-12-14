@@ -1,0 +1,99 @@
+{
+  "v": 1,
+  "app_id": "fili-doctor",
+  "name": "Synoptique",
+  "program": "fili-doctor",
+  "ctl": "fili-doctor ctl --pid %pid",
+  "commands": [
+    {
+      "verb": "action",
+      "args": "NAME [ARG]",
+      "summary": "Run a command of the window (the same names as its menu)",
+      "reads": false
+    },
+    {
+      "verb": "state",
+      "summary": "JSON of the state of the window",
+      "reads": true
+    },
+    {
+      "verb": "actions",
+      "summary": "JSON list of the action names",
+      "reads": true
+    }
+  ],
+  "actions": [
+    {
+      "name": "about",
+      "label": "About Synoptique"
+    },
+    {
+      "name": "sound",
+      "label": "Sound",
+      "keys": "Ctrl+1"
+    },
+    {
+      "name": "actions",
+      "label": "Actions",
+      "keys": "Ctrl+2"
+    },
+    {
+      "name": "refresh",
+      "label": "Check Again",
+      "keys": "Ctrl+R"
+    },
+    {
+      "name": "fix",
+      "label": "Repair the First Problem",
+      "args": "[FINDING]"
+    },
+    {
+      "name": "undo",
+      "label": "Undo the Last Change",
+      "keys": "Ctrl+Z"
+    },
+    {
+      "name": "close-details",
+      "label": "Close the Details",
+      "keys": "Escape"
+    },
+    {
+      "name": "toggle-sidebar",
+      "label": "Show Sidebar",
+      "keys": "Ctrl+B"
+    },
+    {
+      "name": "toggle-header",
+      "label": "Show Header"
+    },
+    {
+      "name": "toggle-footer",
+      "label": "Show Status Bar"
+    },
+    {
+      "name": "attention"
+    },
+    {
+      "name": "attention-clear"
+    },
+    {
+      "name": "debug",
+      "label": "Debug Logs",
+      "keys": "Ctrl+Shift+L"
+    },
+    {
+      "name": "toggle-window-buttons",
+      "label": "Show Window Buttons"
+    },
+    {
+      "name": "window-actions",
+      "label": "Window Actions…",
+      "keys": "Ctrl+Shift+W"
+    },
+    {
+      "name": "close",
+      "label": "Close Window",
+      "keys": "Ctrl+W"
+    }
+  ]
+}

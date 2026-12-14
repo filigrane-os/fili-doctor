@@ -1,0 +1,100 @@
+{
+ "name": "Synoptique",
+ "app": [
+  {
+   "label": "About Synoptique",
+   "exec": "fili-doctor ctl --pid %pid action about"
+  }
+ ],
+ "window": [
+  {
+   "label": "Window Actions…",
+   "exec": "fili-doctor ctl --pid %pid action window-actions",
+   "keys": "Ctrl+Shift+W"
+  },
+  {
+   "label": "Show Window Buttons",
+   "exec": "fili-doctor ctl --pid %pid action toggle-window-buttons"
+  },
+  {
+   "label": "Show Header",
+   "exec": "fili-doctor ctl --pid %pid action toggle-header"
+  },
+  {
+   "label": "Show Status Bar",
+   "exec": "fili-doctor ctl --pid %pid action toggle-footer"
+  }
+ ],
+ "menus": [
+  {
+   "label": "File",
+   "children": [
+    {
+     "label": "Close Window",
+     "exec": "fili-doctor ctl --pid %pid action close",
+     "keys": "Ctrl+W"
+    }
+   ]
+  },
+  {
+   "label": "Edit",
+   "children": [
+    {
+     "label": "Undo the Last Change",
+     "exec": "fili-doctor ctl --pid %pid action undo",
+     "keys": "Ctrl+Z"
+    }
+   ]
+  },
+  {
+   "label": "View",
+   "children": [
+    {
+     "label": "Sound",
+     "exec": "fili-doctor ctl --pid %pid action sound",
+     "keys": "Ctrl+1"
+    },
+    {
+     "label": "Actions",
+     "exec": "fili-doctor ctl --pid %pid action actions",
+     "keys": "Ctrl+2"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Check Again",
+     "exec": "fili-doctor ctl --pid %pid action refresh",
+     "keys": "Ctrl+R"
+    },
+    {
+     "label": "Close the Details",
+     "exec": "fili-doctor ctl --pid %pid action close-details",
+     "keys": "Escape"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Show Sidebar",
+     "exec": "fili-doctor ctl --pid %pid action toggle-sidebar",
+     "keys": "Ctrl+B"
+    },
+    {
+     "label": "Debug Logs",
+     "exec": "fili-doctor ctl --pid %pid action debug",
+     "keys": "Ctrl+Shift+L"
+    }
+   ]
+  },
+  {
+   "label": "Repair",
+   "children": [
+    {
+     "label": "Repair the First Problem",
+     "exec": "fili-doctor ctl --pid %pid action fix"
+    }
+   ]
+  }
+ ]
+}

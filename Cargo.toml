@@ -1,0 +1,47 @@
+# Two programs: `fili-doctor` (core/: the checks, the diagrams, the actions and the command line, no Qt) and
+# `fili-doctor-window` (here: the window, Qt Quick), which draws what the same library returns.
+[workspace]
+members = [".", "core"]
+
+[package]
+name = "fili-doctor"
+version = "0.1.0"
+edition = "2024"
+description = "Synoptique (fili-doctor): the system as live diagrams, with the action that repairs the broken link"
+license = "GPL-3.0-or-later"
+build = "build.rs"
+
+[[bin]]
+name = "fili-doctor-window"
+path = "src/main.rs"
+
+[dependencies]
+fili-doctor-core = { path = "core" }
+cxx = "1.0.205"
+cxx-qt = "0.10.0"
+cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
+fili-ui = { git = "https://github.com/filigrane-os/fili-ui", tag = "v0.35.1" }
+env_logger = { version = "0.11", default-features = false }
+libc = "0.2.191"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# `make dev`: no link-time optimisation, several code generation units and incremental compilation
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+debug = 0
+
+[build-dependencies]
+cxx-qt-build = "0.10.0"

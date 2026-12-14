@@ -1,0 +1,1504 @@
+[
+ {
+  "id": 30,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "idle",
+   "props": {
+    "factory.name": "support.node.driver",
+    "node.name": "Dummy-Driver",
+    "object.id": 30,
+    "object.serial": 31
+   },
+   "params": {
+    "Props": [
+     {}
+    ]
+   }
+  }
+ },
+ {
+  "id": 31,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "factory.name": "support.node.driver",
+    "node.name": "Freewheel-Driver",
+    "object.id": 31,
+    "object.serial": 32
+   },
+   "params": {
+    "Props": [
+     {}
+    ]
+   }
+  }
+ },
+ {
+  "id": 133,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "application.name": "PipeWire ALSA [fili-music]",
+    "media.class": "Stream/Output/Audio",
+    "media.name": "ALSA Playback",
+    "node.description": "ALSA Playback [fili-music]",
+    "node.name": "alsa_playback.fili-music",
+    "object.id": 133,
+    "object.serial": 2122,
+    "stream.is-live": true
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       0.998558,
+       0.998558
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 183,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "factory.name": "support.null-audio-sink",
+    "media.class": "Audio/Sink",
+    "node.description": "Speakers",
+    "node.name": "fili_film",
+    "object.id": 183,
+    "object.serial": 5763,
+    "pulse.module.id": 536870916
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 179,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "application.icon-name": "google-chrome",
+    "application.name": "Google Chrome",
+    "client.api": "pipewire-pulse",
+    "media.class": "Stream/Output/Audio",
+    "media.name": "Playback",
+    "node.name": "Google Chrome",
+    "object.id": 179,
+    "object.serial": 5862,
+    "pulse.corked": false,
+    "stream.is-live": true
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 46,
+  "type": "PipeWire:Interface:Metadata",
+  "props": {
+   "metadata.name": "default"
+  },
+  "metadata": [
+   {
+    "subject": 0,
+    "key": "default.configured.audio.sink",
+    "type": "Spa:String:JSON",
+    "value": {
+     "name": "audio_effect.t2-speakers"
+    }
+   },
+   {
+    "subject": 0,
+    "key": "default.configured.audio.source",
+    "type": "Spa:String:JSON",
+    "value": {
+     "name": "alsa_input.pci-0000_e6_00.3.HiFi__Mic__source"
+    }
+   },
+   {
+    "subject": 0,
+    "key": "default.audio.sink",
+    "type": "Spa:String:JSON",
+    "value": {
+     "name": "audio_effect.t2-speakers"
+    }
+   },
+   {
+    "subject": 0,
+    "key": "default.audio.source",
+    "type": "Spa:String:JSON",
+    "value": {
+     "name": "alsa_input.pci-0000_e6_00.3.HiFi__Mic__source"
+    }
+   },
+   {
+    "subject": 0,
+    "key": "default.video.source",
+    "type": "Spa:String:JSON",
+    "value": {
+     "name": "v4l2_input.pci-0000_e6_00.1-usb-0_2_1.0"
+    }
+   }
+  ]
+ },
+ {
+  "id": 104,
+  "type": "PipeWire:Interface:Device",
+  "info": {
+   "props": {
+    "api.alsa.card.name": "Scarlett Solo 4th Gen",
+    "api.alsa.path": "hw:2",
+    "device.api": "alsa",
+    "device.bus": "usb",
+    "device.description": "Scarlett Solo 4th Gen",
+    "device.icon-name": "audio-card-analog-usb",
+    "device.name": "alsa_card.usb-Focusrite_Scarlett_Solo_4th_Gen_S1XXXXXXXXXXXX-00",
+    "device.nick": "Scarlett Solo 4th Gen",
+    "media.class": "Audio/Device",
+    "object.id": 104,
+    "object.path": "alsa:acp:Gen",
+    "object.serial": 6427
+   },
+   "params": {
+    "Profile": [
+     {
+      "index": 1,
+      "name": "HiFi (Line1, Line2, Mic1, Mic2)",
+      "description": "Default (Line1, Line2, Mic1, Mic2)",
+      "available": "unknown",
+      "priority": 9400
+     }
+    ],
+    "EnumProfile": [
+     {
+      "index": 0,
+      "name": "off",
+      "description": "Off",
+      "available": "yes",
+      "priority": 0,
+      "classes": [
+       0
+      ]
+     },
+     {
+      "index": 1,
+      "name": "HiFi (Line1, Line2, Mic1, Mic2)",
+      "description": "Default (Line1, Line2, Mic1, Mic2)",
+      "available": "unknown",
+      "priority": 9400,
+      "classes": [
+       2,
+       [
+        "Audio/Source",
+        3,
+        "card.profile.devices",
+        [
+         7,
+         4,
+         5
+        ]
+       ],
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         2
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 2,
+      "name": "HiFi (Line1, Line3, Mic1, Mic2)",
+      "description": "Default (Line1, Line3, Mic1, Mic2)",
+      "available": "unknown",
+      "priority": 9300,
+      "classes": [
+       2,
+       [
+        "Audio/Source",
+        3,
+        "card.profile.devices",
+        [
+         6,
+         4,
+         5
+        ]
+       ],
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         2
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 3,
+      "name": "HiFi (Line1, Line4, Mic1, Mic2)",
+      "description": "Default (Line1, Line4, Mic1, Mic2)",
+      "available": "unknown",
+      "priority": 9200,
+      "classes": [
+       2,
+       [
+        "Audio/Source",
+        3,
+        "card.profile.devices",
+        [
+         3,
+         4,
+         5
+        ]
+       ],
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         2
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 4,
+      "name": "pro-audio",
+      "description": "Pro Audio",
+      "available": "yes",
+      "priority": 1,
+      "classes": [
+       2,
+       [
+        "Audio/Source",
+        1,
+        "card.profile.devices",
+        [
+         1
+        ]
+       ],
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    ],
+    "Route": [
+     {
+      "index": 0,
+      "name": "[Out] Line1",
+      "description": "Headphones / Line 1-2",
+      "direction": "Output",
+      "available": "unknown",
+      "device": 2
+     },
+     {
+      "index": 2,
+      "name": "[In] Mic2",
+      "description": "Input 2 Mic",
+      "direction": "Input",
+      "available": "unknown",
+      "device": 4
+     },
+     {
+      "index": 3,
+      "name": "[In] Mic1",
+      "description": "Input 1 Inst/Line",
+      "direction": "Input",
+      "available": "unknown",
+      "device": 5
+     },
+     {
+      "index": 5,
+      "name": "[In] Line2",
+      "description": "Monitor Input 3+4 (stereo)",
+      "direction": "Input",
+      "available": "unknown",
+      "device": 7
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 103,
+  "type": "PipeWire:Interface:Device",
+  "info": {
+   "props": {
+    "api.alsa.card.name": "Apple T2 Audio",
+    "api.alsa.path": "hw:0",
+    "device.api": "alsa",
+    "device.bus": "pci",
+    "device.description": "Apple Audio Device",
+    "device.icon-name": "audio-card-analog-pci",
+    "device.name": "alsa_card.pci-0000_e6_00.3",
+    "device.nick": "Apple T2 Audio",
+    "media.class": "Audio/Device",
+    "object.id": 103,
+    "object.path": "alsa:acp:Audio",
+    "object.serial": 6428
+   },
+   "params": {
+    "Profile": [
+     {
+      "index": 1,
+      "name": "HiFi",
+      "description": "Apple T2 Audio",
+      "available": "yes",
+      "priority": 9100
+     }
+    ],
+    "EnumProfile": [
+     {
+      "index": 0,
+      "name": "off",
+      "description": "Off",
+      "available": "yes",
+      "priority": 0,
+      "classes": [
+       0
+      ]
+     },
+     {
+      "index": 1,
+      "name": "HiFi",
+      "description": "Apple T2 Audio",
+      "available": "yes",
+      "priority": 9100,
+      "classes": [
+       2,
+       [
+        "Audio/Source",
+        2,
+        "card.profile.devices",
+        [
+         2,
+         3
+        ]
+       ],
+       [
+        "Audio/Sink",
+        2,
+        "card.profile.devices",
+        [
+         0,
+         1
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 2,
+      "name": "pro-audio",
+      "description": "Pro Audio",
+      "available": "unknown",
+      "priority": 1,
+      "classes": [
+       2,
+       [
+        "Audio/Source",
+        2,
+        "card.profile.devices",
+        [
+         7,
+         8
+        ]
+       ],
+       [
+        "Audio/Sink",
+        3,
+        "card.profile.devices",
+        [
+         4,
+         5,
+         6
+        ]
+       ]
+      ]
+     }
+    ],
+    "Route": [
+     {
+      "index": 1,
+      "name": "[Out] Speaker",
+      "description": "Internal Speakers",
+      "direction": "Output",
+      "available": "unknown",
+      "device": 1
+     },
+     {
+      "index": 3,
+      "name": "[In] Mic",
+      "description": "Internal Microphone",
+      "direction": "Input",
+      "available": "unknown",
+      "device": 3
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 47,
+  "type": "PipeWire:Interface:Device",
+  "info": {
+   "props": {
+    "api.alsa.card.name": "HDA Intel PCH",
+    "api.alsa.path": "hw:1",
+    "device.api": "alsa",
+    "device.bus": "pci",
+    "device.description": "Built-in Audio",
+    "device.form-factor": "internal",
+    "device.icon-name": "audio-card-analog-pci",
+    "device.name": "alsa_card.pci-0000_00_1f.3",
+    "device.nick": "HDA Intel PCH",
+    "media.class": "Audio/Device",
+    "object.id": 47,
+    "object.path": "alsa:acp:PCH",
+    "object.serial": 6429
+   },
+   "params": {
+    "Profile": [
+     {
+      "index": 1,
+      "name": "output:hdmi-stereo",
+      "description": "Digital Stereo (HDMI) Output",
+      "available": "yes",
+      "priority": 5900
+     }
+    ],
+    "EnumProfile": [
+     {
+      "index": 0,
+      "name": "off",
+      "description": "Off",
+      "available": "yes",
+      "priority": 0,
+      "classes": [
+       0
+      ]
+     },
+     {
+      "index": 1,
+      "name": "output:hdmi-stereo",
+      "description": "Digital Stereo (HDMI) Output",
+      "available": "yes",
+      "priority": 5900,
+      "classes": [
+       1,
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         4
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 2,
+      "name": "output:hdmi-stereo-extra1",
+      "description": "Digital Stereo (HDMI 2) Output",
+      "available": "yes",
+      "priority": 5700,
+      "classes": [
+       1,
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         5
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 3,
+      "name": "output:hdmi-stereo-extra2",
+      "description": "Digital Stereo (HDMI 3) Output",
+      "available": "yes",
+      "priority": 5700,
+      "classes": [
+       1,
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         6
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 4,
+      "name": "output:hdmi-stereo-extra3",
+      "description": "Digital Stereo (HDMI 4) Output",
+      "available": "no",
+      "priority": 5700,
+      "classes": [
+       1,
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         7
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 5,
+      "name": "output:hdmi-surround-extra3",
+      "description": "Digital Surround 5.1 (HDMI 4) Output",
+      "available": "no",
+      "priority": 600,
+      "classes": [
+       1,
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         8
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 6,
+      "name": "output:hdmi-surround71-extra3",
+      "description": "Digital Surround 7.1 (HDMI 4) Output",
+      "available": "no",
+      "priority": 600,
+      "classes": [
+       1,
+       [
+        "Audio/Sink",
+        1,
+        "card.profile.devices",
+        [
+         9
+        ]
+       ]
+      ]
+     },
+     {
+      "index": 7,
+      "name": "pro-audio",
+      "description": "Pro Audio",
+      "available": "unknown",
+      "priority": 1,
+      "classes": [
+       1,
+       [
+        "Audio/Sink",
+        4,
+        "card.profile.devices",
+        [
+         0,
+         1,
+         2,
+         3
+        ]
+       ]
+      ]
+     }
+    ],
+    "Route": [
+     {
+      "index": 0,
+      "name": "hdmi-output-0",
+      "description": "HDMI / DisplayPort",
+      "direction": "Output",
+      "available": "yes",
+      "device": 4
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 83,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "device.api": "alsa",
+    "factory.name": "api.alsa.seq.bridge",
+    "media.class": "Midi/Bridge",
+    "node.name": "Midi-Bridge",
+    "object.id": 83,
+    "object.serial": 6430,
+    "priority.session": 100
+   },
+   "params": {
+    "Props": [
+     {}
+    ]
+   }
+  }
+ },
+ {
+  "id": 188,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "device.api": "bluez5",
+    "factory.name": "api.bluez5.midi.node",
+    "media.class": "Midi/Bridge",
+    "node.description": "BLE MIDI 1",
+    "node.name": "bluez_midi.server",
+    "object.id": 188,
+    "object.serial": 6436
+   },
+   "params": {
+    "Props": [
+     {}
+    ]
+   }
+  }
+ },
+ {
+  "id": 123,
+  "type": "PipeWire:Interface:Device",
+  "info": {
+   "props": {
+    "device.api": "v4l2",
+    "device.bus": "usb",
+    "device.description": "FaceTime HD Camera (Built-in)",
+    "device.name": "v4l2_device.pci-0000_e6_00.1-usb-0_2_1.0",
+    "media.class": "Video/Device",
+    "object.id": 123,
+    "object.path": "v4l2:/dev/video0",
+    "object.serial": 6441
+   },
+   "params": {
+    "Profile": [],
+    "EnumProfile": [],
+    "Route": []
+   }
+  }
+ },
+ {
+  "id": 97,
+  "type": "PipeWire:Interface:Device",
+  "info": {
+   "props": {
+    "device.api": "v4l2",
+    "device.bus": "usb",
+    "device.description": "FaceTime HD Camera (Built-in)",
+    "device.name": "v4l2_device.pci-0000_e6_00.1-usb-0_2_1.0.2",
+    "media.class": "Video/Device",
+    "object.id": 97,
+    "object.path": "v4l2:/dev/video1",
+    "object.serial": 6442
+   },
+   "params": {
+    "Profile": [],
+    "EnumProfile": [],
+    "Route": []
+   }
+  }
+ },
+ {
+  "id": 93,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "Scarlett Solo 4th Gen",
+    "api.alsa.path": "hw:Gen,0",
+    "card.profile.device": 7,
+    "device.bus": "usb",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 104,
+    "device.profile.description": "Monitor Input 3+4 (stereo)",
+    "media.class": "Audio/Source",
+    "media.name": "Scarlett Solo 4th Gen Monitor Input 3+4 (stereo) output",
+    "node.description": "Scarlett Solo 4th Gen Monitor Input 3+4 (stereo)",
+    "node.link-group": "loopback-24879-18",
+    "node.name": "alsa_input.usb-Focusrite_Scarlett_Solo_4th_Gen_S1XXXXXXXXXXXX-00.HiFi__Line2__source",
+    "node.nick": "Monitor Input 3+4 (stereo)",
+    "node.virtual": false,
+    "object.id": 93,
+    "object.path": "alsa:acp:Gen:7:capture",
+    "object.serial": 6444,
+    "priority.session": 2100,
+    "stream.is-live": true
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 98,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "media.class": "Stream/Input/Audio/Internal",
+    "media.name": "Split Scarlett Solo 4th Gen Monitor Input 3+4 (stereo) input",
+    "node.description": "Split Scarlett Solo 4th Gen Monitor Input 3+4 (stereo)",
+    "node.dont-fallback": true,
+    "node.link-group": "loopback-24879-18",
+    "node.name": "alsa_input.usb-Focusrite_Scarlett_Solo_4th_Gen_S1XXXXXXXXXXXX-00.HiFi__Line2__source.split",
+    "node.passive": true,
+    "node.virtual": true,
+    "object.id": 98,
+    "object.serial": 6445,
+    "stream.is-live": true,
+    "target.object": "alsa_input.hw_Gen_0"
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 96,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "Scarlett Solo 4th Gen",
+    "api.alsa.path": "hw:Gen,0",
+    "card.profile.device": 4,
+    "device.api": "alsa",
+    "device.bus": "usb",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 104,
+    "device.profile.description": "Input 2 Mic",
+    "media.class": "Audio/Source",
+    "media.name": "Scarlett Solo 4th Gen Input 2 Mic output",
+    "node.description": "Scarlett Solo 4th Gen Input 2 Mic",
+    "node.link-group": "loopback-24879-19",
+    "node.name": "alsa_input.usb-Focusrite_Scarlett_Solo_4th_Gen_S1XXXXXXXXXXXX-00.HiFi__Mic2__source",
+    "node.nick": "Scarlett Solo 4th Gen",
+    "node.virtual": false,
+    "object.id": 96,
+    "object.path": "alsa:acp:Gen:4:capture",
+    "object.serial": 6447,
+    "priority.session": 2100,
+    "stream.is-live": true
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 138,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "media.class": "Stream/Input/Audio/Internal",
+    "media.name": "Split Scarlett Solo 4th Gen Input 2 Mic input",
+    "node.description": "Split Scarlett Solo 4th Gen Input 2 Mic",
+    "node.dont-fallback": true,
+    "node.link-group": "loopback-24879-19",
+    "node.name": "alsa_input.usb-Focusrite_Scarlett_Solo_4th_Gen_S1XXXXXXXXXXXX-00.HiFi__Mic2__source.split",
+    "node.passive": true,
+    "node.virtual": true,
+    "object.id": 138,
+    "object.serial": 6448,
+    "stream.is-live": true,
+    "target.object": "alsa_input.hw_Gen_0"
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 91,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "Scarlett Solo 4th Gen",
+    "api.alsa.path": "hw:Gen,0",
+    "card.profile.device": 5,
+    "device.api": "alsa",
+    "device.bus": "usb",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 104,
+    "device.profile.description": "Input 1 Inst/Line",
+    "media.class": "Audio/Source",
+    "media.name": "Scarlett Solo 4th Gen Input 1 Inst/Line output",
+    "node.description": "Scarlett Solo 4th Gen Input 1 Inst/Line",
+    "node.link-group": "loopback-24879-20",
+    "node.name": "alsa_input.usb-Focusrite_Scarlett_Solo_4th_Gen_S1XXXXXXXXXXXX-00.HiFi__Mic1__source",
+    "node.nick": "Scarlett Solo 4th Gen",
+    "node.virtual": false,
+    "object.id": 91,
+    "object.path": "alsa:acp:Gen:5:capture",
+    "object.serial": 6450,
+    "priority.session": 2100,
+    "stream.is-live": true
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 95,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "media.class": "Stream/Input/Audio/Internal",
+    "media.name": "Split Scarlett Solo 4th Gen Input 1 Inst/Line input",
+    "node.description": "Split Scarlett Solo 4th Gen Input 1 Inst/Line",
+    "node.dont-fallback": true,
+    "node.link-group": "loopback-24879-20",
+    "node.name": "alsa_input.usb-Focusrite_Scarlett_Solo_4th_Gen_S1XXXXXXXXXXXX-00.HiFi__Mic1__source.split",
+    "node.passive": true,
+    "node.virtual": true,
+    "object.id": 95,
+    "object.serial": 6451,
+    "stream.is-live": true,
+    "target.object": "alsa_input.hw_Gen_0"
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 48,
+  "type": "PipeWire:Interface:Device",
+  "info": {
+   "props": {
+    "device.api": "libcamera",
+    "device.description": "FaceTime HD Camera (Built-in): ",
+    "device.name": "libcamera_device.\\_SB_.PCI0.RP05.IOBC-2:1.0-05ac:8514",
+    "media.class": "Video/Device",
+    "object.id": 48,
+    "object.path": "libcamera:\\_SB_.PCI0.RP05.IOBC-2:1.0-05ac:8514",
+    "object.serial": 6452
+   },
+   "params": {
+    "Profile": [],
+    "EnumProfile": [],
+    "Route": []
+   }
+  }
+ },
+ {
+  "id": 35,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "Scarlett Solo 4th Gen",
+    "api.alsa.path": "hw:Gen",
+    "card.profile.device": 2,
+    "device.api": "alsa",
+    "device.bus": "usb",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 104,
+    "device.profile.description": "Headphones / Line 1-2",
+    "factory.name": "api.alsa.pcm.sink",
+    "media.class": "Audio/Sink",
+    "node.description": "Scarlett Solo 4th Gen Headphones / Line 1-2",
+    "node.name": "alsa_output.usb-Focusrite_Scarlett_Solo_4th_Gen_S1XXXXXXXXXXXX-00.HiFi__Line1__sink",
+    "node.nick": "Scarlett Solo 4th Gen",
+    "object.id": 35,
+    "object.path": "alsa:acp:Gen:2:playback",
+    "object.serial": 6453,
+    "priority.session": 1109
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       0.124977,
+       0.124977
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 117,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "Scarlett Solo 4th Gen",
+    "api.alsa.path": "hw:Gen,0",
+    "device.api": "alsa",
+    "device.bus": "usb",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 104,
+    "factory.name": "api.alsa.pcm.source",
+    "media.class": "Audio/Source/Internal",
+    "node.description": "Scarlett Solo 4th Gen 0",
+    "node.name": "alsa_input.hw_Gen_0",
+    "node.nick": "Monitor Input 3+4 (stereo)",
+    "object.id": 117,
+    "object.path": "alsa:acp:Gen:7:capture",
+    "object.serial": 6454,
+    "priority.session": 2100
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 159,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "media.class": "Stream/Output/Audio/Internal",
+    "media.name": "Split Apple Audio Device Internal Speakers output",
+    "node.description": "Split Apple Audio Device Internal Speakers",
+    "node.dont-fallback": true,
+    "node.link-group": "loopback-24879-21",
+    "node.name": "alsa_output.pci-0000_e6_00.3.HiFi__Speaker__sink.split",
+    "node.passive": true,
+    "node.virtual": true,
+    "object.id": 159,
+    "object.serial": 6456,
+    "stream.is-live": true,
+    "target.object": "alsa_output.hw_Audio_0"
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 80,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "Apple T2 Audio",
+    "api.alsa.path": "hw:Audio,2",
+    "card.profile.device": 0,
+    "device.api": "alsa",
+    "device.bus": "pci",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 103,
+    "device.profile.description": "Headphones",
+    "factory.name": "api.alsa.pcm.sink",
+    "media.class": "Audio/Sink",
+    "node.description": "Apple Audio Device Headphones",
+    "node.name": "alsa_output.pci-0000_e6_00.3.HiFi__Headphones__sink",
+    "node.nick": "Codec Output",
+    "object.id": 80,
+    "object.path": "alsa:acp:Audio:0:playback",
+    "object.serial": 6458,
+    "priority.session": 1100
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 81,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "api.alsa.card.name": "Apple T2 Audio",
+    "api.alsa.path": "hw:Audio,0",
+    "device.api": "alsa",
+    "device.bus": "pci",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 103,
+    "factory.name": "api.alsa.pcm.sink",
+    "media.class": "Audio/Sink/Internal",
+    "node.description": "Apple Audio Device 0",
+    "node.name": "alsa_output.hw_Audio_0",
+    "node.nick": "Speaker",
+    "object.id": 81,
+    "object.path": "alsa:acp:Audio:1:playback",
+    "object.serial": 6459,
+    "priority.session": 1009
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 82,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "Apple T2 Audio",
+    "api.alsa.path": "hw:Audio,3",
+    "card.profile.device": 2,
+    "device.api": "alsa",
+    "device.bus": "pci",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 103,
+    "device.profile.description": "Headset Microphone",
+    "factory.name": "api.alsa.pcm.source",
+    "media.class": "Audio/Source",
+    "node.description": "Apple Audio Device Headset Microphone",
+    "node.name": "alsa_input.pci-0000_e6_00.3.HiFi__Headset__source",
+    "node.nick": "Codec Input",
+    "object.id": 82,
+    "object.path": "alsa:acp:Audio:2:capture",
+    "object.serial": 6460,
+    "priority.session": 1696
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 107,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "Apple T2 Audio",
+    "api.alsa.path": "hw:Audio,1",
+    "card.profile.device": 3,
+    "device.api": "alsa",
+    "device.bus": "pci",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 103,
+    "device.profile.description": "Internal Microphone",
+    "factory.name": "api.alsa.pcm.source",
+    "media.class": "Audio/Source",
+    "node.description": "Apple Audio Device Internal Microphone",
+    "node.name": "alsa_input.pci-0000_e6_00.3.HiFi__Mic__source",
+    "node.nick": "Digital Mic",
+    "object.id": 107,
+    "object.path": "alsa:acp:Audio:3:capture",
+    "object.serial": 6461,
+    "priority.session": 1728
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 109,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "api.alsa.card.name": "HDA Intel PCH",
+    "api.alsa.path": "hdmi:1",
+    "card.profile.device": 4,
+    "device.api": "alsa",
+    "device.bus": "pci",
+    "device.form-factor": "internal",
+    "device.icon-name": "audio-card-analog",
+    "device.id": 47,
+    "device.profile.description": "Digital Stereo (HDMI)",
+    "factory.name": "api.alsa.pcm.sink",
+    "media.class": "Audio/Sink",
+    "node.description": "Built-in Audio Digital Stereo (HDMI) [S24H85x]",
+    "node.name": "alsa_output.pci-0000_00_1f.3.hdmi-stereo",
+    "node.nick": "S24H85x",
+    "object.id": 109,
+    "object.path": "alsa:acp:PCH:4:playback",
+    "object.serial": 6462,
+    "priority.session": 696
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       0.063997,
+       0.063997
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 164,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "device.api": "dsp",
+    "device.icon-name": "audio-speakers",
+    "media.class": "Audio/Sink",
+    "media.name": "Haut-parleurs MacBook Pro",
+    "node.description": "Haut-parleurs MacBook Pro",
+    "node.link-group": "filter-chain-24879-22",
+    "node.name": "audio_effect.t2-speakers",
+    "node.virtual": false,
+    "object.id": 164,
+    "object.serial": 6496,
+    "priority.session": 1050,
+    "stream.is-live": true
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       0.027,
+       0.027
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 78,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "running",
+   "props": {
+    "media.class": "Stream/Output/Audio",
+    "media.name": "MacBook Pro 13 (T2) DSP Out",
+    "node.description": "MacBook Pro 13 (T2) DSP Out",
+    "node.dont-fallback": true,
+    "node.link-group": "filter-chain-24879-22",
+    "node.name": "effect_output.t2-speakers",
+    "node.passive": true,
+    "node.virtual": true,
+    "object.id": 78,
+    "object.serial": 6497,
+    "stream.is-live": true,
+    "target.object": "alsa_output.pci-0000_e6_00.3.HiFi__Speaker__sink"
+   },
+   "params": {
+    "Props": [
+     {
+      "mute": false,
+      "channelVolumes": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": 210,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 117,
+   "input-node-id": 98,
+   "state": "paused"
+  }
+ },
+ {
+  "id": 201,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 117,
+   "input-node-id": 98,
+   "state": "paused"
+  }
+ },
+ {
+  "id": 209,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 117,
+   "input-node-id": 138,
+   "state": "paused"
+  }
+ },
+ {
+  "id": 166,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 117,
+   "input-node-id": 95,
+   "state": "paused"
+  }
+ },
+ {
+  "id": 198,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 159,
+   "input-node-id": 81,
+   "state": "active"
+  }
+ },
+ {
+  "id": 197,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 159,
+   "input-node-id": 81,
+   "state": "active"
+  }
+ },
+ {
+  "id": 196,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 159,
+   "input-node-id": 81,
+   "state": "active"
+  }
+ },
+ {
+  "id": 200,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 159,
+   "input-node-id": 81,
+   "state": "active"
+  }
+ },
+ {
+  "id": 189,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 78,
+   "input-node-id": 79,
+   "state": "active"
+  }
+ },
+ {
+  "id": 192,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 78,
+   "input-node-id": 79,
+   "state": "active"
+  }
+ },
+ {
+  "id": 130,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 78,
+   "input-node-id": 79,
+   "state": "active"
+  }
+ },
+ {
+  "id": 191,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 78,
+   "input-node-id": 79,
+   "state": "active"
+  }
+ },
+ {
+  "id": 172,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "state": "suspended",
+   "props": {
+    "device.api": "v4l2",
+    "device.id": 123,
+    "factory.name": "api.v4l2.source",
+    "media.class": "Video/Source",
+    "node.description": "FaceTime HD Camera (Built-in) (V4L2)",
+    "node.name": "v4l2_input.pci-0000_e6_00.1-usb-0_2_1.0",
+    "node.nick": "FaceTime HD Camera (Built-in)",
+    "object.id": 172,
+    "object.path": "v4l2:/dev/video0",
+    "object.serial": 6546,
+    "priority.session": 1000
+   },
+   "params": {
+    "Props": [
+     {}
+    ]
+   }
+  }
+ },
+ {
+  "id": 77,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 133,
+   "input-node-id": 164,
+   "state": "active"
+  }
+ },
+ {
+  "id": 87,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 133,
+   "input-node-id": 164,
+   "state": "active"
+  }
+ },
+ {
+  "id": 185,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 179,
+   "input-node-id": 164,
+   "state": "active"
+  }
+ },
+ {
+  "id": 178,
+  "type": "PipeWire:Interface:Link",
+  "info": {
+   "output-node-id": 179,
+   "input-node-id": 164,
+   "state": "active"
+  }
+ }
+]

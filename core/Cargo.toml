@@ -1,0 +1,18 @@
+[package]
+name = "fili-doctor-core"
+version = "0.1.0"
+edition = "2024"
+description = "Synoptique (fili-doctor): the checks, the diagrams and the repair actions, without Qt"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "fili_doctor"
+
+[[bin]]
+name = "fili-doctor"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2.191"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

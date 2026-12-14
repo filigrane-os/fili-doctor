@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Synoptique
+GenericName=System doctor
+GenericName[fr]=Diagnostic du système
+Comment=The sound of this computer as a diagram: what is broken, in plain words, and the action that repairs it
+Comment[fr]=Le son de cet ordinateur en schéma : ce qui est cassé, en mots simples, et l’action qui le répare
+Exec=fili-doctor
+Icon=fili-doctor
+Keywords=doctor;diagnose;troubleshoot;sound;audio;speakers;pipewire;synoptique;diagnostic;dépannage;son;haut-parleurs;
+Categories=System;Settings;
+Terminal=false
+StartupWMClass=fili-doctor
