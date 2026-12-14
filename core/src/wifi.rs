@@ -185,7 +185,8 @@ impl Net {
                 powered: dbus::flag(p, "Powered"),
             });
         }
-        let Some((path, p)) = dbus::with(o, "net.connman.iwd.Device").into_iter().find(|(_, p)| dbus::text(p, "Mode") == "station")
+        let Some((path, p)) =
+            dbus::with(o, "net.connman.iwd.Device").into_iter().find(|(_, p)| dbus::text(p, "Mode") == "station")
         else {
             return;
         };
@@ -285,9 +286,10 @@ pub fn pid_of(comm: &str) -> Option<u32> {
 
 /// A wireless interface iwd does not show (iwd stopped): the first that has a wireless/ directory
 fn wireless_interface() -> Option<String> {
-    fs::read_dir("/sys/class/net").ok()?.flatten().find_map(|e| {
-        Path::new(&e.path()).join("wireless").exists().then(|| e.file_name().to_string_lossy().into_owned())
-    })
+    fs::read_dir("/sys/class/net")
+        .ok()?
+        .flatten()
+        .find_map(|e| Path::new(&e.path()).join("wireless").exists().then(|| e.file_name().to_string_lossy().into_owned()))
 }
 
 /// `ip -j -4 addr show dev X`
@@ -410,9 +412,11 @@ fn unblock(n: &Net) -> Action {
     if n.radio.as_ref().is_some_and(|r| r.writable) {
         a
     } else {
-        blocked(a, msg("Only an administrator can lift the block: run %1 in a terminal, or press the Wi-Fi key."), &[
-            "sudo rfkill unblock wlan".into(),
-        ])
+        blocked(
+            a,
+            msg("Only an administrator can lift the block: run %1 in a terminal, or press the Wi-Fi key."),
+            &["sudo rfkill unblock wlan".into()],
+        )
     }
 }
 
@@ -619,10 +623,11 @@ fn findings(n: &Net) -> Vec<Finding> {
             card,
             msg("Wi-Fi power saving is on while %1 plays: on this card the Bluetooth sound can skip."),
             &[headset.clone()],
-            Some(blocked(a, msg("Only an administrator can change it: run %1 in a terminal."), &[format!(
-                "sudo iw dev {} set power_save off",
-                dev.name
-            )])),
+            Some(blocked(
+                a,
+                msg("Only an administrator can change it: run %1 in a terminal."),
+                &[format!("sudo iw dev {} set power_save off", dev.name)],
+            )),
         ));
     }
     out
@@ -655,18 +660,17 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
 
     // The card
     // "BCM4364 802.11ac Wireless Network Adapter": the model alone
-    let model = n.card.as_ref().map(|c| c.model.split(" 802.11").next().unwrap_or("").trim().to_string()).filter(|m| !m.is_empty());
+    let model =
+        n.card.as_ref().map(|c| c.model.split(" 802.11").next().unwrap_or("").trim().to_string()).filter(|m| !m.is_empty());
     let mut sub: Vec<String> = Vec::new();
     if !n.driver.is_empty() {
         sub.push(n.driver.clone());
     }
-    if n.power_save == Some(true) {
-        sub.push(msg("power saving on").into());
-    }
     let mut card =
         node(id("card"), "card", model.unwrap_or_else(|| msg("Wi-Fi card").into()), sub.join(" · "), State::Ok, "", "cpu");
     if let Some(c) = &n.card {
-        card.details = vec![("Adapter".into(), c.name.clone()), ("Model".into(), c.model.clone()), ("Vendor".into(), c.vendor.clone())];
+        card.details =
+            vec![("Adapter".into(), c.name.clone()), ("Model".into(), c.model.clone()), ("Vendor".into(), c.vendor.clone())];
     }
     if let Some(d) = &n.device {
         card.details.push(("Interface".into(), d.name.clone()));
@@ -677,7 +681,17 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         card.details.push(("Power save".into(), if p { "on" } else { "off" }.into()));
     }
     if let Some(r) = &n.radio {
-        card.details.push(("rfkill".into(), if r.hard { "hard" } else if r.soft { "soft" } else { "unblocked" }.into()));
+        card.details.push((
+            "rfkill".into(),
+            if r.hard {
+                "hard"
+            } else if r.soft {
+                "soft"
+            } else {
+                "unblocked"
+            }
+            .into(),
+        ));
     }
     card.details.retain(|(_, v)| !v.is_empty());
     nodes.push(card);
@@ -686,7 +700,7 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     let (title, sub) = if connected || !st.network.is_empty() {
         let mut s: Vec<String> = Vec::new();
         if let Some(r) = st.rssi {
-            s.push(format!("{} ({r} dBm)", signal_word(r)));
+            s.push(signal_word(r).to_string());
         }
         if let Some(f) = st.frequency {
             s.push(format!("{:.1} GHz", f as f64 / 1000.0));
@@ -697,10 +711,14 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     };
     let mut net = node(id("network"), "network", title, sub, if connected { State::Ok } else { State::Idle }, "", "wifi");
     net.details = vec![("State".into(), st.state.clone()), ("Security".into(), st.security.clone())];
+    if let Some(r) = st.rssi {
+        net.details.push(("Signal".into(), format!("{r} dBm")));
+    }
     if let Some(t) = st.connected_time {
         net.details.push(("Connected for".into(), span(t)));
     }
-    let around: Vec<String> = n.nearby.iter().take(6).map(|s| format!("{}{} ({} dBm)", s.name, if s.known { " *" } else { "" }, s.signal)).collect();
+    let around: Vec<String> =
+        n.nearby.iter().take(6).map(|s| format!("{}{} ({} dBm)", s.name, if s.known { " *" } else { "" }, s.signal)).collect();
     if !around.is_empty() {
         net.details.push(("In range".into(), around.join(", ")));
     }
@@ -719,7 +737,8 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         ),
         None => (msg("No address").to_string(), String::new()),
     };
-    let mut address = node(id("address"), "address", title, sub, if addr.is_some() { State::Ok } else { State::Idle }, "", "network");
+    let mut address =
+        node(id("address"), "address", title, sub, if addr.is_some() { State::Ok } else { State::Idle }, "", "network");
     address.details = n.addresses.iter().map(|a| ("IPv4".to_string(), format!("{}/{}", a.ip, a.prefix))).collect();
     nodes.push(address);
 
@@ -749,7 +768,15 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         Some(p) if p.gateway_ms.is_some() => if p.names { msg("works") } else { msg("names not found") }.to_string(),
         _ => n.dns.first().cloned().unwrap_or_default(),
     };
-    let mut dns = node(id("dns"), "dns", msg("Names").to_string(), sub, if n.dns.is_empty() { State::Idle } else { State::Ok }, "", "globe");
+    let mut dns = node(
+        id("dns"),
+        "dns",
+        msg("Names").to_string(),
+        sub,
+        if n.dns.is_empty() { State::Idle } else { State::Ok },
+        "",
+        "globe",
+    );
     dns.details = n.dns.iter().map(|s| ("nameserver".to_string(), s.clone())).collect();
     dns.details.push(("Tested with".into(), PROBE_NAME.into()));
     nodes.push(dns);
@@ -838,12 +865,24 @@ fn offer(n: &Net, d: &mut Diagram, findings: &[Finding]) {
         if x.column == "network" {
             let current = n.station.as_ref().map(|s| s.network.as_str()).unwrap_or("");
             for s in known_nearby(n).into_iter().filter(|s| s.name != current).take(3) {
-                add(act("wifi-connect", &[s.name.clone()], msg("Connect to %1"), &[s.name.clone()], if connected { DROPS } else { "" }));
+                add(act(
+                    "wifi-connect",
+                    &[s.name.clone()],
+                    msg("Connect to %1"),
+                    &[s.name.clone()],
+                    if connected { DROPS } else { "" },
+                ));
             }
         }
         if x.column == "card" {
             if n.device.as_ref().is_some_and(|d| d.powered) {
-                add(act("wifi-power", &["off".into()], msg("Turn the Wi-Fi off"), &[], msg("The Wi-Fi stops until it is turned on again.")));
+                add(act(
+                    "wifi-power",
+                    &["off".into()],
+                    msg("Turn the Wi-Fi off"),
+                    &[],
+                    msg("The Wi-Fi stops until it is turned on again."),
+                ));
             }
             add(restart_iwd());
         }
@@ -909,12 +948,14 @@ mod tests {
         assert!(r.diagram.nodes.iter().all(|n| n.state == State::Ok));
         assert_eq!(r.diagram.nodes.iter().find(|n| n.id == "wifi:address").unwrap().subtitle, "lease: 21 h left");
         assert_eq!(r.diagram.nodes.iter().find(|n| n.id == "wifi:gateway").unwrap().subtitle, "answers in 3 ms");
-        assert_eq!(r.diagram.nodes.iter().find(|n| n.id == "wifi:network").unwrap().subtitle, "good (-61 dBm) · 5.5 GHz");
+        assert_eq!(r.diagram.nodes.iter().find(|n| n.id == "wifi:network").unwrap().subtitle, "good · 5.5 GHz");
         // every box can reconnect, the card restarts iwd as root and says so
         let card = r.diagram.nodes.iter().find(|n| n.id == "wifi:card").unwrap();
         let iwd = card.actions.iter().find(|a| a.verb == "restart-iwd").unwrap();
         assert!(iwd.root && iwd.command == "sudo sv restart iwd");
-        assert!(r.diagram.nodes.iter().filter(|n| n.column != "card").all(|n| n.actions.iter().any(|a| a.verb == "wifi-reconnect")));
+        assert!(
+            r.diagram.nodes.iter().filter(|n| n.column != "card").all(|n| n.actions.iter().any(|a| a.verb == "wifi-reconnect"))
+        );
     }
 
     #[test]

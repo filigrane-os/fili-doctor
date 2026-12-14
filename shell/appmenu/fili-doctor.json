@@ -55,9 +55,19 @@
      "keys": "Ctrl+1"
     },
     {
+     "label": "Wi-Fi",
+     "exec": "fili-doctor ctl --pid %pid action wifi",
+     "keys": "Ctrl+2"
+    },
+    {
+     "label": "Bluetooth",
+     "exec": "fili-doctor ctl --pid %pid action bluetooth",
+     "keys": "Ctrl+3"
+    },
+    {
      "label": "Actions",
      "exec": "fili-doctor ctl --pid %pid action actions",
-     "keys": "Ctrl+2"
+     "keys": "Ctrl+4"
     },
     {
      "sep": true
@@ -93,6 +103,10 @@
     {
      "label": "Repair the First Problem",
      "exec": "fili-doctor ctl --pid %pid action fix"
+    },
+    {
+     "label": "Test the Connection",
+     "exec": "fili-doctor ctl --pid %pid action test"
     }
    ]
   }

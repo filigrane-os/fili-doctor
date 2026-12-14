@@ -107,6 +107,7 @@ pub mod qobject {
         #[qproperty(QString, report, READ, NOTIFY = changed)]
         // The same for the Wi-Fi
         #[qproperty(QString, wifi, READ, NOTIFY = changed)]
+        #[qproperty(QString, bluetooth, READ, NOTIFY = changed)]
         // The actions log, newest first ([{time, what, said, undo}]), and what "Undo" would undo now ("" when nothing)
         #[qproperty(QString, history, READ, NOTIFY = history_changed)]
         #[qproperty(QString, undoable, READ, NOTIFY = history_changed)]
@@ -433,6 +434,7 @@ impl qobject::Fili {
 pub struct DoctorRust {
     report: QString,
     wifi: QString,
+    bluetooth: QString,
     history: QString,
     undoable: QString,
     recent: QString,
@@ -453,6 +455,7 @@ impl Default for DoctorRust {
         Self {
             report: QString::from("null"),
             wifi: QString::from("null"),
+            bluetooth: QString::from("null"),
             history: QString::from("[]"),
             undoable: QString::default(),
             recent: QString::from("null"),
@@ -522,6 +525,11 @@ impl qobject::Doctor {
                 Some(t) => t,
                 None => serde_json::to_string(&fili_doctor::wifi::check(probe)).unwrap_or_else(|_| "null".into()),
             };
+            // FILI_DOCTOR_BLUETOOTH=FILE: the same for the Bluetooth
+            let bluetooth = match std::env::var_os("FILI_DOCTOR_BLUETOOTH").and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => t,
+                None => serde_json::to_string(&fili_doctor::bluetooth::check()).unwrap_or_else(|_| "null".into()),
+            };
             let (history, undoable) = history_json();
             let recent = recent_json(&names);
             let _ = qt.queue(move |mut d| {
@@ -529,6 +537,7 @@ impl qobject::Doctor {
                     let mut r = d.as_mut().rust_mut();
                     r.report = QString::from(&text);
                     r.wifi = QString::from(&wifi);
+                    r.bluetooth = QString::from(&bluetooth);
                     r.checked = fili_doctor::stack::now();
                     r.checking = false;
                 }

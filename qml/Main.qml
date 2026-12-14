@@ -29,8 +29,8 @@ ApplicationWindow {
 
     // ---- State ---------------------------------------------------------------------------------------------------
     // The last check of every domain, and the domain on screen (the last diagram looked at, on the Actions page)
-    readonly property var reports: ({ sound: JSON.parse(doctor.report), wifi: JSON.parse(doctor.wifi) })
-    readonly property var domains: ["sound", "wifi"]
+    readonly property var reports: ({ sound: JSON.parse(doctor.report), wifi: JSON.parse(doctor.wifi), bluetooth: JSON.parse(doctor.bluetooth) })
+    readonly property var domains: ["sound", "wifi", "bluetooth"]
     property string domain: "sound"
     readonly property var report: reports[domain]
     readonly property var history: JSON.parse(doctor.history)
@@ -44,6 +44,7 @@ ApplicationWindow {
     readonly property var pages: [
         { id: "sound", label: Fili.tr("Sound"), icon: "speaker" },
         { id: "wifi", label: Fili.tr("Wi-Fi"), icon: "wifi" },
+        { id: "bluetooth", label: Fili.tr("Bluetooth"), icon: "bluetooth" },
         { id: "actions", label: Fili.tr("Actions"), icon: "history" }
     ]
     property string page: "sound"
@@ -58,7 +59,7 @@ ApplicationWindow {
     }
     // The domain of a card, by the start of its id ("wifi:gateway"); the sound has no prefix of its own
     function domainOf(id) {
-        return id.startsWith("wifi:") ? "wifi" : "sound";
+        return id.startsWith("wifi:") ? "wifi" : id.startsWith("bt:") ? "bluetooth" : "sound";
     }
     // The action waiting for its confirmation, and the result of the last one ({ok, label, said})
     property var asking: null
@@ -194,11 +195,12 @@ ApplicationWindow {
         Qt.callLater(publishContext);
     }
     readonly property bool shooting: Qt.application.arguments.indexOf("--shot") >= 0
-    // Nothing tells the doctor when the Wi-Fi changes: its page looks again every 5 seconds while the window is in front
+    // Nothing tells the doctor when the Wi-Fi or the Bluetooth change: their pages look again every 5 seconds while the
+    // window is in front
     Timer {
         interval: 5000
         repeat: true
-        running: win.active && win.page === "wifi" && !win.shooting
+        running: win.active && (win.page === "wifi" || win.page === "bluetooth") && !win.shooting
         onTriggered: if (!doctor.checking && win.running === "") doctor.check()
     }
     onSelectedIdChanged: Qt.callLater(publishContext)
@@ -266,6 +268,7 @@ ApplicationWindow {
         "about": { on: () => true, run: () => about.show() },
         "sound": { on: () => true, run: () => win.setPage("sound") },
         "wifi": { on: () => true, run: () => win.setPage("wifi") },
+        "bluetooth": { on: () => true, run: () => win.setPage("bluetooth") },
         // Checks again with one ping of the gateway and one name looked up
         "test": { on: () => !doctor.checking, run: () => { win.setPage("wifi"); doctor.probe(); } },
         "actions": { on: () => true, run: () => win.setPage("actions") },
@@ -315,7 +318,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.quit() }
     Shortcut { sequence: "Ctrl+1"; onActivated: win.runAction("sound") }
     Shortcut { sequence: "Ctrl+2"; onActivated: win.runAction("wifi") }
-    Shortcut { sequence: "Ctrl+0"; onActivated: win.runAction("actions") }
+    Shortcut { sequence: "Ctrl+3"; onActivated: win.runAction("bluetooth") }
+    Shortcut { sequence: "Ctrl+4"; onActivated: win.runAction("actions") }
     Shortcut { sequence: "Ctrl+R"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "Ctrl+Z"; onActivated: win.runAction("undo") }
@@ -424,6 +428,7 @@ ApplicationWindow {
                 title: Fili.tr("Diagrams")
                 PageRow { pageId: "sound"; count: win.findingsOf("sound").length > 0 ? String(win.findingsOf("sound").length) : "" }
                 PageRow { pageId: "wifi"; count: win.findingsOf("wifi").length > 0 ? String(win.findingsOf("wifi").length) : "" }
+                PageRow { pageId: "bluetooth"; count: win.findingsOf("bluetooth").length > 0 ? String(win.findingsOf("bluetooth").length) : "" }
             }
             FiliSidebarSection {
                 width: parent.width
@@ -438,6 +443,7 @@ ApplicationWindow {
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: details.visible ? details.left : parent.right }
             SoundPage { anchors.fill: parent; win: win; visible: win.page === "sound" }
             WifiPage { anchors.fill: parent; win: win; visible: win.page === "wifi" }
+            BluetoothPage { anchors.fill: parent; win: win; visible: win.page === "bluetooth" }
             ActionsPage { anchors.fill: parent; win: win; visible: win.page === "actions" }
         }
         DetailPanel {

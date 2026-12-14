@@ -20,7 +20,7 @@ pub struct Done {
 
 type Res = Result<Done, String>;
 
-pub const VERBS: [&str; 15] = [
+pub const VERBS: [&str; 21] = [
     "set-default",
     "unmute",
     "move-stream",
@@ -36,12 +36,19 @@ pub const VERBS: [&str; 15] = [
     "wifi-power-save",
     "unblock-wifi",
     "restart-iwd",
+    "bt-connect",
+    "bt-disconnect",
+    "bt-reconnect",
+    "bt-power",
+    "unblock-bluetooth",
+    "restart-bluetoothd",
 ];
 
 /// The actions that run a command as root, with that command
 pub fn root_command(verb: &str) -> Option<&'static str> {
     match verb {
         "restart-iwd" => Some("sudo sv restart iwd"),
+        "restart-bluetoothd" => Some("sudo sv restart bluetoothd"),
         _ => None,
     }
 }
@@ -72,6 +79,12 @@ fn exec(verb: &str, args: &[String]) -> Res {
         "wifi-power-save" => wifi_power_save(arg(args, 0)?),
         "unblock-wifi" => unblock("wlan", "wifi"),
         "restart-iwd" => restart_service("iwd"),
+        "bt-connect" => bt_connect(arg(args, 0)?),
+        "bt-disconnect" => bt_disconnect(arg(args, 0)?),
+        "bt-reconnect" => bt_reconnect(arg(args, 0)?),
+        "bt-power" => bt_power(arg(args, 0)?),
+        "unblock-bluetooth" => unblock("bluetooth", "Bluetooth"),
+        "restart-bluetoothd" => restart_service("bluetoothd"),
         _ => Err(format!("unknown action: {verb}")),
     }
 }
@@ -333,6 +346,45 @@ fn restart_service(sv: &str) -> Res {
     Ok(Done { said: format!("{sv} restarted in {:.1} s", start.elapsed().as_secs_f32()), undo: Vec::new() })
 }
 
+/// A Bluetooth address as bluetoothctl takes it (never an option or a path)
+fn bt_address(a: &str) -> Result<&str, String> {
+    let ok = a.len() == 17 && a.split(':').all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()));
+    if ok { Ok(a) } else { Err(format!("not a Bluetooth address: {a}")) }
+}
+
+fn bt_name(addr: &str) -> String {
+    crate::bluetooth::Bt::read().devices.into_iter().find(|d| d.address == addr).map(|d| d.name).unwrap_or_else(|| addr.into())
+}
+
+fn bt_connect(addr: &str) -> Res {
+    let addr = bt_address(addr)?;
+    sh("timeout", &["20", "bluetoothctl", "connect", addr])?;
+    Ok(Done { said: format!("{} connected", bt_name(addr)), undo: vec!["bt-disconnect".into(), addr.into()] })
+}
+
+fn bt_disconnect(addr: &str) -> Res {
+    let addr = bt_address(addr)?;
+    sh("timeout", &["10", "bluetoothctl", "disconnect", addr])?;
+    Ok(Done { said: format!("{} disconnected", bt_name(addr)), undo: vec!["bt-connect".into(), addr.into()] })
+}
+
+fn bt_reconnect(addr: &str) -> Res {
+    let addr = bt_address(addr)?;
+    let _ = sh("timeout", &["10", "bluetoothctl", "disconnect", addr]);
+    thread::sleep(Duration::from_secs(2));
+    sh("timeout", &["20", "bluetoothctl", "connect", addr])?;
+    Ok(Done { said: format!("{} connected again", bt_name(addr)), undo: Vec::new() })
+}
+
+fn bt_power(on: &str) -> Res {
+    if on != "on" && on != "off" {
+        return Err("bt-power on|off".into());
+    }
+    sh("timeout", &["10", "bluetoothctl", "power", on])?;
+    let back = if on == "on" { "off" } else { "on" };
+    Ok(Done { said: format!("Bluetooth turned {on}"), undo: vec!["bt-power".into(), back.into()] })
+}
+
 fn log_path() -> PathBuf {
     stack::state_dir().join("filigrane/fili-doctor/actions.log")
 }
@@ -433,6 +485,7 @@ pub fn fix(id: &str) -> Res {
 /// The action of the finding `id` (or kind) of a fresh check of every domain
 pub fn repair_of(id: &str) -> Result<crate::model::Action, String> {
     let mut all = crate::wifi::check(true).findings;
+    all.extend(crate::bluetooth::check().findings);
     if let Ok(g) = Graph::read() {
         all.extend(crate::sound::diagnose(&g, &Stack::read()).findings);
     }

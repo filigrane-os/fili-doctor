@@ -1,10 +1,10 @@
 // Synoptique (fili-doctor): the system as live diagrams, the broken link marked in plain words, and the action that
 // repairs it (README.md).
 // fili-doctor [--domain sound] | ctl ...         the window, or a command to it: fili-doctor-window, next to this program
-// fili-doctor check [sound] [--json]             the findings; exit 0 healthy, 1 finding, 2 cannot check
+// fili-doctor check [DOMAIN] [--json]             the findings; exit 0 healthy, 1 finding, 2 cannot check
 //                     [--incident]               and the most serious one as an incident (fili-incident system sound),
 //                                                with "Repair" (shell/incident/fili-doctor.toml); fili-audio-guard
-// fili-doctor graph [sound] [--json]             the diagram the window draws (nodes, columns, links, states)
+// fili-doctor graph [DOMAIN] [--json]             the diagram the window draws (nodes, columns, links, states)
 // fili-doctor fix FINDING [--yes]                runs the action of a finding (its id or kind, from check)
 // fili-doctor ACTION ARGS...                     set-default NAME | unmute NAME | move-stream ID SINK | restart-sound
 //                                                | stop-process PID... | set-profile DEVICE INDEX | forget-output OLD KEEP
@@ -12,20 +12,20 @@
 // fili-doctor log                                the actions run, with how to undo them
 // fili-doctor recent [--json]                    what happened to the sound in the last 7 days (restarts, wake-ups, changes)
 use fili_doctor::model::{Report, State};
-use fili_doctor::{actions, history, sound, wifi};
+use fili_doctor::{actions, bluetooth, history, sound, wifi};
 use std::os::unix::process::CommandExt;
 use std::{env, fs, process};
 
 const USAGE: &str = "usage: fili-doctor [--domain sound] [--no-header] [--no-footer]     open the window
        fili-doctor ctl [--pid PID] action NAME [ARG] | state | actions
-       fili-doctor check [sound] [--json] [--incident]  what is wrong (exit 0 healthy, 1 finding); --incident: notify it
-       fili-doctor graph [sound] [--json]       the diagram
+       fili-doctor check [DOMAIN] [--json] [--incident]  what is wrong (exit 0 healthy, 1 finding); --incident: notify it
+       fili-doctor graph [DOMAIN] [--json]       the diagram
        fili-doctor fix FINDING [--yes]          run the action of a finding
        fili-doctor set-default NAME | unmute NAME | move-stream STREAM-ID SINK | restart-sound | stop-process PID...
                    | set-profile DEVICE-ID INDEX | forget-output OLD KEEP | remove-output NAME | undo
        fili-doctor log                          the actions run, and how to undo them
        fili-doctor recent [--json]              the last 7 days of the sound: restarts, wake-ups, changes
-domains: sound (Wi-Fi and Bluetooth come next)";
+domains: sound (default), wifi, bluetooth";
 
 fn main() {
     // `fili-doctor check | head` ends quietly
@@ -84,10 +84,7 @@ fn domain(args: &[String]) -> Result<(&'static str, bool), i32> {
     match args.iter().find(|a| !a.starts_with("--")).map(String::as_str) {
         None | Some("sound") => Ok(("sound", json)),
         Some("wifi") => Ok(("wifi", json)),
-        Some("bluetooth") => {
-            eprintln!("fili-doctor: this domain is not there yet (sound and wifi)");
-            Err(2)
-        }
+        Some("bluetooth" | "bt") => Ok(("bluetooth", json)),
         Some(d) => {
             eprintln!("fili-doctor: unknown domain {d}\n{USAGE}");
             Err(2)
@@ -99,6 +96,7 @@ fn domain(args: &[String]) -> Result<(&'static str, bool), i32> {
 fn report(domain: &str) -> Result<Report, i32> {
     match domain {
         "wifi" => Ok(wifi::check(true)),
+        "bluetooth" => Ok(bluetooth::check()),
         _ => sound::check().map_err(|e| {
             eprintln!("fili-doctor: {e}");
             2
