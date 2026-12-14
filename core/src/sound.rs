@@ -88,7 +88,23 @@ fn card_id(d: &PwDevice) -> String {
     format!("card:{}", d.id)
 }
 
+/// Every icon a card can have: names of FiliIcon in the fili-ui kit (the window checks they exist there)
+pub const ICONS: &[&str] = &[
+    "grid",
+    "branch",
+    "sliders-horizontal",
+    "speaker",
+    "headphones",
+    "monitor",
+    "bluetooth",
+    "cpu",
+    "mic",
+    "square-dashed",
+    "circle-off",
+];
+
 fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {
+    debug_assert!(ICONS.contains(&icon), "icon {icon:?} missing from sound::ICONS");
     Node { id, column: column.into(), title, subtitle, state, word: word.into(), icon: icon.into(), details: Vec::new() }
 }
 
@@ -444,7 +460,7 @@ impl<'a> Sound<'a> {
             } else if o.name.contains("Headphones") {
                 "headphones"
             } else if o.is_virtual_sink() {
-                "circle-dashed"
+                "square-dashed"
             } else {
                 "speaker"
             };

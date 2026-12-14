@@ -62,6 +62,23 @@ mod tests {
         }
     }
 
+    // An icon of the core (sound::ICONS, checked by node()) or of the QML that the kit does not have draws nothing, silently
+    #[test]
+    fn every_icon_named_is_in_the_kit() {
+        let kit = fs::read_to_string(std::path::Path::new(env!("FILI_UI_THEME_QML")).with_file_name("FiliIcon.qml")).unwrap();
+        let mut names: Vec<String> = fili_doctor::sound::ICONS.iter().map(|s| s.to_string()).collect();
+        let qml = all_qml();
+        for key in ["name: \"", "iconName: \""] {
+            for (i, _) in qml.match_indices(key) {
+                names.push(qml[i + key.len()..].chars().take_while(|c| *c != '"').collect());
+            }
+        }
+        names.retain(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_lowercase() || c == '-'));
+        for n in names {
+            assert!(kit.contains(&format!("\"{n}\":")), "icon {n:?} is not in FiliIcon of the kit");
+        }
+    }
+
     // A function the QML calls but that is not exposed is a run-time TypeError that no other test sees
     #[test]
     fn every_function_called_by_the_qml_is_exposed() {
