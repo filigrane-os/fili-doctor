@@ -1,0 +1,6 @@
+# Incident handler (docs/api.md of Filigrane, "Incident handlers"): a problem of the Bluetooth (fili-doctor check
+# bluetooth --incident) offers "Repair", which opens Synoptique on the Bluetooth diagram.
+label = "Repair"
+command = "fili-doctor-window --page bluetooth"
+treats = "system/bluetooth"
+input = "none"

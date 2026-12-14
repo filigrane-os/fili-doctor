@@ -1,13 +1,14 @@
 # Synoptique (fili-doctor)
 
-The sound of a [Filigrane](https://github.com/filigrane-os/filigrane) computer as a live diagram, from the applications
-to the speakers. When something is broken, the faulty link is marked, the cause is said in one plain sentence, and one
-button repairs it. Wi-Fi and Bluetooth come next, as diagrams of their own.
+The sound, the Wi-Fi and the Bluetooth of a [Filigrane](https://github.com/filigrane-os/filigrane) computer as live
+diagrams: from the applications to the speakers, from the names to the Wi-Fi card, from a headset to the Bluetooth
+controller. When something is broken, the faulty link is marked, the cause is said in one plain sentence, and one button
+repairs it.
 
 Two programs:
 
 - `fili-doctor`: the checks and the actions on the command line. It never loads Qt and runs no daemon: it reads
-  `pw-dump`, the runit services and the state of WirePlumber when asked, and changes something only on an action.
+  `pw-dump`, the runit services, the state of WirePlumber, iwd and BlueZ (system bus) when asked, and changes something only on an action.
 - `fili-doctor-window`: the window, opened by `fili-doctor` without a command (or `synoptique`).
 
 ## Window
@@ -20,23 +21,34 @@ are several). A right click (or the Menu key) lists everything a card or a servi
 with a lock, and its details say why and what would let it run ("Nothing is plugged into the headphones: plug them in
 first").
 
-Opening the window changes nothing. While it is open, it follows the sound graph (`pw-dump --monitor`), without polling.
+The Wi-Fi page reads right to left: Name resolution, Gateway, Address, Network, Card; the first broken box is the cause and
+the boxes to its left only wait. Its two tests that send something (one ping of the gateway, one name looked up) run when
+the page opens and on "Test the Connection". The Bluetooth page: the sound of a headset (profile, codec, what plays), the
+devices, the controller.
+
+Opening the window changes nothing. While it is open, it follows the sound graph (`pw-dump --monitor`), without polling;
+the Wi-Fi and Bluetooth pages look again every 5 seconds while the window is in front.
 An action that interrupts something (restarting the sound, stopping a process) says so and waits for a confirmation. The
 page Actions lists every change made, from the window, Lia or the command line; a change of the default output can be
 undone.
 
-Arguments: `--page sound|actions`, `--node ID`, `--menu ID` (what that card can do), `--no-header`, `--no-footer`.
+Arguments: `--page sound|wifi|bluetooth|actions`, `--node ID`, `--menu ID` (what that card can do), `--no-header`, `--no-footer`.
 
 ## Command line
 
-    fili-doctor check [--json]                what is wrong (exit 0 healthy, 1 finding, 2 cannot check)
-    fili-doctor graph [--json]                the diagram the window draws
+    fili-doctor check [DOMAIN] [--json]       what is wrong (exit 0 healthy, 1 finding, 2 cannot check)
+    fili-doctor check [DOMAIN] --incident     and notify it (fili-incident), with "Repair"
+    fili-doctor graph [DOMAIN] [--json]       the diagram the window draws
     fili-doctor fix FINDING [--yes]           runs the action of a finding (its id or kind, from check)
     fili-doctor undo                          takes back the last change of the default output
     fili-doctor log                           the actions run, and how to undo them
+    fili-doctor recent [--json]               the last 7 days of the sound: restarts, wake-ups, changes
 
 The actions themselves (`set-default`, `unmute`, `move-stream`, `restart-sound`, `stop-process`, `set-profile`,
-`forget-output`, `remove-output`) are commands too: `fili-doctor help` lists them. Every action is written to
+`forget-output`, `remove-output`; `wifi-connect`, `wifi-reconnect`, `wifi-power`, `wifi-power-save`, `unblock-wifi`,
+`restart-iwd`; `bt-connect`, `bt-disconnect`, `bt-reconnect`, `bt-power`, `unblock-bluetooth`, `restart-bluetoothd`)
+are commands too: `fili-doctor help` lists them. DOMAIN is `sound` (the default), `wifi` or `bluetooth`. The actions that
+run as root (`restart-iwd`, `restart-bluetoothd`: `sudo sv restart`) need `--yes` and say the command they run. Every action is written to
 `~/.local/state/filigrane/fili-doctor/actions.log`.
 
 ## What it finds
@@ -45,6 +57,14 @@ The sound manager stopped or stuck, a second PipeWire or WirePlumber, no default
 virtual, muted or at volume 0, an output that WirePlumber renamed so its effects (the speaker DSP of a MacBook) no longer
 load, a stream playing to an output that is gone, a card turned off, a Bluetooth headset left in call quality, a card
 held by another program.
+
+Wi-Fi: iwd stopped, the radio blocked or switched off, no card, the Wi-Fi off, not connected while a known network is in
+range, no address, no gateway, an address left over from another network, a gateway that does not answer, names not
+found, no name server, a weak signal, power saving on while a Bluetooth headset plays.
+
+Bluetooth: bluetoothd stopped, the radio blocked or switched off, no controller, the Bluetooth off, a headset connected
+that the sound does not see, Bluetooth sound that broke off in the last hour (from the log of the sound guard), a low
+battery.
 
 ## Build
 
@@ -56,3 +76,4 @@ Rust, Qt 6 (declarative, SVG) and the kit [`fili-ui`](https://github.com/filigra
 | Version | Window CPU (idle) | Window RAM |
 |---|---:|---:|
 | 0.1.0 | 0 % | 184 MB (+ 7 MB for `pw-dump --monitor`) |
+| 0.2.0 | 0 % | 174 MB (+ 7 MB for `pw-dump --monitor`) |

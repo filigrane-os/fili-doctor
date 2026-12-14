@@ -32,10 +32,17 @@ pub struct Sound<'a> {
 /// A fresh check of the live system. With PipeWire itself down the report says so (an empty graph); an error only when
 /// pw-dump fails while PipeWire runs.
 pub fn check() -> Result<Report, String> {
+    check_named().map(|(r, _)| r)
+}
+
+/// The check, and the names of the cards for the moments of `history` (`history::names`)
+pub fn check_named() -> Result<(Report, Vec<(String, String)>), String> {
     let s = Stack::read();
     match Graph::read() {
-        Ok(g) => Ok(diagnose(&g, &s)),
-        Err(_) if s.component("pipewire").is_some_and(|c| c.procs.is_empty()) => Ok(diagnose(&Graph::default(), &s)),
+        Ok(g) => Ok((diagnose(&g, &s), crate::history::names(&g))),
+        Err(_) if s.component("pipewire").is_some_and(|c| c.procs.is_empty()) => {
+            Ok((diagnose(&Graph::default(), &s), Vec::new()))
+        }
         Err(e) => Err(e),
     }
 }
@@ -102,10 +109,18 @@ pub const ICONS: &[&str] = &[
     "mic",
     "square-dashed",
     "circle-off",
+    // Wi-Fi (wifi.rs) and Bluetooth (bluetooth.rs)
+    "wifi",
+    "globe",
+    "router",
+    "network",
+    "keyboard",
+    "mouse",
+    "pointer",
 ];
 
-fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {
-    debug_assert!(ICONS.contains(&icon), "icon {icon:?} missing from sound::ICONS");
+pub(crate) fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {
+    debug_assert!(ICONS.contains(&icon), "icon {icon:?} missing from sound::ICONS (every domain)");
     Node {
         id,
         column: column.into(),
@@ -119,7 +134,7 @@ fn node(id: String, column: &str, title: String, subtitle: String, state: State,
     }
 }
 
-fn edge(from: &str, to: &str, state: State, word: &str) -> Edge {
+pub(crate) fn edge(from: &str, to: &str, state: State, word: &str) -> Edge {
     Edge { from: from.into(), to: to.into(), state, word: word.into() }
 }
 
@@ -957,7 +972,7 @@ impl<'a> Sound<'a> {
     }
 }
 
-fn finding(
+pub(crate) fn finding(
     id: &str,
     kind: &str,
     state: State,
@@ -982,7 +997,7 @@ fn finding(
 }
 
 /// An action offered on a card, with its label in English (`template`, %1… filled by `args`)
-fn act(verb: &str, args: &[String], template: &'static str, label_args: &[String], interrupts: &str) -> Action {
+pub(crate) fn act(verb: &str, args: &[String], template: &'static str, label_args: &[String], interrupts: &str) -> Action {
     Action {
         verb: verb.into(),
         args: args.to_vec(),
@@ -995,7 +1010,7 @@ fn act(verb: &str, args: &[String], template: &'static str, label_args: &[String
 }
 
 /// The same action, greyed: why it cannot run now and what would let it run
-fn blocked(mut a: Action, template: &'static str, args: &[String]) -> Action {
+pub(crate) fn blocked(mut a: Action, template: &'static str, args: &[String]) -> Action {
     a.blocked = fill(template, args);
     a.blocked_template = template.into();
     a.blocked_args = args.to_vec();
@@ -1357,6 +1372,10 @@ mod tests {
     #[test]
     fn every_card_offers_its_actions() {
         let r = diagnose(&graph(&broken_graph()), &healthy_stack());
+        // The incident says the most serious finding first, then how many others
+        let message = r.incident_message().unwrap();
+        assert!(message.starts_with(&r.findings[0].text), "{message}");
+        assert!(message.ends_with(&format!("And {} other problems.", r.findings.len() - 1)), "{message}");
         let on = |id: &str| r.diagram.nodes.iter().find(|n| n.id == id).unwrap_or_else(|| panic!("no card {id}")).actions.clone();
         // Chrome: the repair first, and it is marked so
         let chrome = on("node:179");

@@ -28,24 +28,38 @@ ApplicationWindow {
     FiliSidebarState { id: sideState; windowWidth: win.width }
 
     // ---- State ---------------------------------------------------------------------------------------------------
-    readonly property var report: JSON.parse(doctor.report)
+    // The last check of every domain, and the domain on screen (the last diagram looked at, on the Actions page)
+    readonly property var reports: ({ sound: JSON.parse(doctor.report), wifi: JSON.parse(doctor.wifi), bluetooth: JSON.parse(doctor.bluetooth) })
+    readonly property var domains: ["sound", "wifi", "bluetooth"]
+    property string domain: "sound"
+    readonly property var report: reports[domain]
     readonly property var history: JSON.parse(doctor.history)
     readonly property string undoable: doctor.undoable
+    readonly property var recent: JSON.parse(doctor.recent)
     readonly property string running: doctor.running
     readonly property string logFile: doctor.logFile()
     readonly property var findings: report && report.findings ? report.findings : []
+    function findingsOf(d) { const r = reports[d]; return r && r.findings ? r.findings : []; }
+    readonly property var allFindings: domains.reduce((all, d) => all.concat(findingsOf(d)), [])
     readonly property var pages: [
         { id: "sound", label: Fili.tr("Sound"), icon: "speaker" },
+        { id: "wifi", label: Fili.tr("Wi-Fi"), icon: "wifi" },
+        { id: "bluetooth", label: Fili.tr("Bluetooth"), icon: "bluetooth" },
         { id: "actions", label: Fili.tr("Actions"), icon: "history" }
     ]
     property string page: "sound"
     // The piece in the detail panel ("" = none)
     property string selectedId: ""
     readonly property var selected: {
-        if (selectedId === "" || !report)
+        const r = reports[domainOf(selectedId)];
+        if (selectedId === "" || !r)
             return null;
-        const all = (report.diagram ? report.diagram.nodes : []).concat(report.inputs ? report.inputs.nodes : []);
+        const all = (r.diagram ? r.diagram.nodes : []).concat(r.inputs ? r.inputs.nodes : []);
         return all.find(n => n.id === selectedId) || null;
+    }
+    // The domain of a card, by the start of its id ("wifi:gateway"); the sound has no prefix of its own
+    function domainOf(id) {
+        return id.startsWith("wifi:") ? "wifi" : id.startsWith("bt:") ? "bluetooth" : "sound";
     }
     // The action waiting for its confirmation, and the result of the last one ({ok, label, said})
     property var asking: null
@@ -72,8 +86,8 @@ ApplicationWindow {
     }
     function select(id) {
         selectedId = selectedId === id ? "" : id;
-        if (selectedId !== "" && page !== "sound")
-            page = "sound";
+        if (selectedId !== "")
+            page = domainOf(id);
     }
     function setPage(p) { page = p; }
     function check() { doctor.check(); }
@@ -127,8 +141,7 @@ ApplicationWindow {
     }
     function show(id) {
         selectedId = id;
-        if (page !== "sound")
-            page = "sound";
+        page = domainOf(id);
     }
     function go(a) {
         result = { ok: true, label: say(a.label_template, a.label_args), said: "", undo: false };
@@ -173,18 +186,35 @@ ApplicationWindow {
                 check();
         }
     }
-    onPageChanged: Qt.callLater(publishContext)
+    onPageChanged: {
+        if (domains.indexOf(page) >= 0)
+            domain = page;
+        // The Wi-Fi page tests the connection when it opens (one ping, one name looked up)
+        if (page === "wifi" && !shooting)
+            doctor.probe();
+        Qt.callLater(publishContext);
+    }
+    readonly property bool shooting: Qt.application.arguments.indexOf("--shot") >= 0
+    // Nothing tells the doctor when the Wi-Fi or the Bluetooth change: their pages look again every 5 seconds while the
+    // window is in front
+    Timer {
+        interval: 5000
+        repeat: true
+        running: win.active && (win.page === "wifi" || win.page === "bluetooth") && !win.shooting
+        onTriggered: if (!doctor.checking && win.running === "") doctor.check()
+    }
     onSelectedIdChanged: Qt.callLater(publishContext)
     // A card that left the diagram closes its details (once `selected` has followed the new report)
     function dropGone() {
         if (selectedId !== "" && selected === null && report !== null)
             selectedId = "";
     }
-    onReportChanged: {
+    onReportsChanged: {
         Qt.callLater(publishContext);
         Qt.callLater(dropGone);
-        if (menuOnOpen !== "" && report && report.diagram) {
-            const id = menuOnOpen, n = report.diagram.nodes.concat(report.inputs ? report.inputs.nodes : []).find(x => x.id === id);
+        const mr = reports[domainOf(menuOnOpen)];
+        if (menuOnOpen !== "" && mr && mr.diagram) {
+            const id = menuOnOpen, n = mr.diagram.nodes.concat(mr.inputs ? mr.inputs.nodes : []).find(x => x.id === id);
             menuOnOpen = "";
             if (n)
                 Qt.callLater(() => openActions(scene, scene.width / 2, scene.height / 3, n.actions, n.id));
@@ -195,8 +225,10 @@ ApplicationWindow {
         const args = Qt.application.arguments, value = n => { const i = args.indexOf(n); return i >= 0 && i + 1 < args.length ? args[i + 1] : ""; };
         if (pages.some(p => p.id === value("--page")))
             page = value("--page");
-        if (value("--node") !== "")
+        if (value("--node") !== "") {
             selectedId = value("--node");
+            page = domainOf(selectedId);
+        }
         // `--menu ID`: the list of what a card can do, open once the report is in (to look at it, as --shot does)
         menuOnOpen = value("--menu");
         check();
@@ -235,10 +267,14 @@ ApplicationWindow {
     readonly property var actions: ({
         "about": { on: () => true, run: () => about.show() },
         "sound": { on: () => true, run: () => win.setPage("sound") },
+        "wifi": { on: () => true, run: () => win.setPage("wifi") },
+        "bluetooth": { on: () => true, run: () => win.setPage("bluetooth") },
+        // Checks again with one ping of the gateway and one name looked up
+        "test": { on: () => !doctor.checking, run: () => { win.setPage("wifi"); doctor.probe(); } },
         "actions": { on: () => true, run: () => win.setPage("actions") },
-        "refresh": { on: () => !doctor.checking, run: () => win.check() },
+        "refresh": { on: () => !doctor.checking, run: () => win.page === "wifi" ? doctor.probe() : win.check() },
         // `fix ID`: the action of a finding, confirmed in the window when it interrupts something
-        "fix": { on: () => win.running === "" && win.findings.some(f => f.action), run: arg => win.ask(win.findings.find(f => f.id === arg) || win.findings.find(f => f.action)) },
+        "fix": { on: () => win.running === "" && win.allFindings.some(f => f.action && f.action.blocked === ""), run: arg => win.ask(win.allFindings.find(f => f.id === arg) || win.findings.find(f => f.action) || win.allFindings.find(f => f.action)) },
         "undo": { on: () => win.running === "" && win.undoable !== "", run: () => { win.result = { ok: true, label: Fili.tr("Undo"), said: "" }; doctor.run("undo", "[]"); } },
         "close-details": { on: () => win.selectedId !== "", run: () => win.selectedId = "" },
         "toggle-sidebar": { on: () => true, run: () => sideState.toggle() },
@@ -270,7 +306,7 @@ ApplicationWindow {
             } else if (verb === "actions")
                 answer = { ok: true, actions: Object.keys(win.actions).map(n => ({ name: n, enabled: win.actions[n].on() })) };
             else if (verb === "state")
-                answer = { ok: true, page: win.page, selected: win.selectedId, checking: doctor.checking, running: win.running, findings: win.findings.map(f => f.id), undoable: win.undoable };
+                answer = { ok: true, page: win.page, selected: win.selectedId, checking: doctor.checking, running: win.running, findings: win.allFindings.map(f => f.id), undoable: win.undoable };
             else
                 answer = { ok: false, error: "unknown command: " + verb };
             Fili.reply(id, JSON.stringify(answer));
@@ -281,7 +317,9 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+W"; onActivated: win.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.quit() }
     Shortcut { sequence: "Ctrl+1"; onActivated: win.runAction("sound") }
-    Shortcut { sequence: "Ctrl+2"; onActivated: win.runAction("actions") }
+    Shortcut { sequence: "Ctrl+2"; onActivated: win.runAction("wifi") }
+    Shortcut { sequence: "Ctrl+3"; onActivated: win.runAction("bluetooth") }
+    Shortcut { sequence: "Ctrl+4"; onActivated: win.runAction("actions") }
     Shortcut { sequence: "Ctrl+R"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "Ctrl+Z"; onActivated: win.runAction("undo") }
@@ -388,7 +426,9 @@ ApplicationWindow {
             FiliSidebarSection {
                 width: parent.width
                 title: Fili.tr("Diagrams")
-                PageRow { pageId: "sound"; count: win.findings.length > 0 ? String(win.findings.length) : "" }
+                PageRow { pageId: "sound"; count: win.findingsOf("sound").length > 0 ? String(win.findingsOf("sound").length) : "" }
+                PageRow { pageId: "wifi"; count: win.findingsOf("wifi").length > 0 ? String(win.findingsOf("wifi").length) : "" }
+                PageRow { pageId: "bluetooth"; count: win.findingsOf("bluetooth").length > 0 ? String(win.findingsOf("bluetooth").length) : "" }
             }
             FiliSidebarSection {
                 width: parent.width
@@ -402,11 +442,13 @@ ApplicationWindow {
             id: pane
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: details.visible ? details.left : parent.right }
             SoundPage { anchors.fill: parent; win: win; visible: win.page === "sound" }
+            WifiPage { anchors.fill: parent; win: win; visible: win.page === "wifi" }
+            BluetoothPage { anchors.fill: parent; win: win; visible: win.page === "bluetooth" }
             ActionsPage { anchors.fill: parent; win: win; visible: win.page === "actions" }
         }
         DetailPanel {
             id: details
-            visible: win.selected !== null && win.page === "sound"
+            visible: win.selected !== null && win.page === win.domainOf(win.selectedId)
             anchors { top: toolbar.bottom; bottom: debug.top; right: parent.right }
             width: Math.min(320, Math.max(240, win.width * 0.28))
             win: win
@@ -470,6 +512,16 @@ ApplicationWindow {
                 font.pixelSize: FiliTheme.size
                 color: FiliTheme.text
             }
+            // An action as root says the command it runs
+            Text {
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: win.asking && win.asking.root ? Fili.tr("Runs as administrator: %1").replace("%1", win.asking.command) : ""
+                visible: text !== ""
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.sizeSmall
+                color: FiliTheme.textSecondary
+            }
         }
         FiliWindowPanel {
             id: windowPanel
@@ -479,7 +531,7 @@ ApplicationWindow {
         FiliAboutCard {
             id: about
             appName: "Synoptique"
-            tagline: Fili.tr("The sound of this computer as a diagram, and what repairs it")
+            tagline: Fili.tr("The sound, the Wi-Fi and the Bluetooth of this computer as diagrams, and what repairs them")
             iconSource: "qrc:/qt/qml/Fili/Doctor/icons/fili-doctor.svg"
         }
         FiliMenu {

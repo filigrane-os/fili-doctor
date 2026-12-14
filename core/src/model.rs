@@ -87,6 +87,8 @@ pub struct Action {
     pub interrupts: String,
     /// Runs a root command (sv): asks in the window with the exact command, needs --yes on the command line
     pub root: bool,
+    /// The root command it runs, shown before it does: "sudo sv restart iwd"
+    pub command: String,
     /// The id of the finding it repairs, empty for an action that is only offered
     pub fixes: String,
     /// Why it cannot run now and what would let it run: "Nothing is plugged in here: plug in headphones first." Empty: it
@@ -137,5 +139,18 @@ mod tests {
     #[test]
     fn fill_replaces_in_order() {
         assert_eq!(fill("%1 plays to %2", &["Chrome".into(), "nothing".into()]), "Chrome plays to nothing");
+    }
+}
+
+impl Report {
+    /// The message of an incident (fili-incident system sound): the most serious finding, then how many others; the
+    /// notification shows the first line. None when nothing is wrong
+    pub fn incident_message(&self) -> Option<String> {
+        let first = self.findings.first()?;
+        Some(match self.findings.len() {
+            1 => first.text.clone(),
+            2 => format!("{}\nAnd 1 other problem.", first.text),
+            n => format!("{}\nAnd {} other problems.", first.text, n - 1),
+        })
     }
 }

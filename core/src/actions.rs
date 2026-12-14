@@ -1,7 +1,7 @@
 //! The repair actions. Each one is a command of `fili-doctor` and a `ctl` verb of the window, runs only when asked, and is
 //! written to ~/.local/state/filigrane/fili-doctor/actions.log with what it changed and the command that undoes it
-//! (`fili-doctor undo` runs the last one). Nothing here needs root; the root actions of later domains (sv restart) need
-//! --yes on the command line.
+//! (`fili-doctor undo` runs the last one). The root actions (`ROOT`: sudo sv restart) need --yes on the command line and
+//! a confirmation in the window.
 use crate::pw::Graph;
 use crate::stack::{self, Stack};
 use std::io::Write;
@@ -20,7 +20,7 @@ pub struct Done {
 
 type Res = Result<Done, String>;
 
-pub const VERBS: [&str; 9] = [
+pub const VERBS: [&str; 21] = [
     "set-default",
     "unmute",
     "move-stream",
@@ -30,7 +30,28 @@ pub const VERBS: [&str; 9] = [
     "forget-output",
     "remove-output",
     "undo",
+    "wifi-connect",
+    "wifi-reconnect",
+    "wifi-power",
+    "wifi-power-save",
+    "unblock-wifi",
+    "restart-iwd",
+    "bt-connect",
+    "bt-disconnect",
+    "bt-reconnect",
+    "bt-power",
+    "unblock-bluetooth",
+    "restart-bluetoothd",
 ];
+
+/// The actions that run a command as root, with that command
+pub fn root_command(verb: &str) -> Option<&'static str> {
+    match verb {
+        "restart-iwd" => Some("sudo sv restart iwd"),
+        "restart-bluetoothd" => Some("sudo sv restart bluetoothd"),
+        _ => None,
+    }
+}
 
 pub fn run(verb: &str, args: &[String]) -> Res {
     if verb == "undo" {
@@ -52,6 +73,18 @@ fn exec(verb: &str, args: &[String]) -> Res {
         "set-profile" => set_profile(arg(args, 0)?, arg(args, 1)?),
         "forget-output" => forget_output(arg(args, 0)?, arg(args, 1)?),
         "remove-output" => remove_output(arg(args, 0)?),
+        "wifi-connect" => wifi_connect(arg(args, 0)?),
+        "wifi-reconnect" => wifi_reconnect(),
+        "wifi-power" => wifi_power(arg(args, 0)?),
+        "wifi-power-save" => wifi_power_save(arg(args, 0)?),
+        "unblock-wifi" => unblock("wlan", "wifi"),
+        "restart-iwd" => restart_service("iwd"),
+        "bt-connect" => bt_connect(arg(args, 0)?),
+        "bt-disconnect" => bt_disconnect(arg(args, 0)?),
+        "bt-reconnect" => bt_reconnect(arg(args, 0)?),
+        "bt-power" => bt_power(arg(args, 0)?),
+        "unblock-bluetooth" => unblock("bluetooth", "Bluetooth"),
+        "restart-bluetoothd" => restart_service("bluetoothd"),
         _ => Err(format!("unknown action: {verb}")),
     }
 }
@@ -226,6 +259,132 @@ fn remove_output(name: &str) -> Res {
     Ok(Done { said: format!("removed {name}"), undo: Vec::new() })
 }
 
+// ---- Wi-Fi (iwd, through iwctl) ------------------------------------------------------------------------------------
+
+/// The Wi-Fi interface iwd runs, and the network it is on
+fn station() -> Result<(String, String), String> {
+    let o = crate::dbus::objects("net.connman.iwd").ok_or("iwd is not running")?;
+    let (path, d) = crate::dbus::with(&o, "net.connman.iwd.Device")
+        .into_iter()
+        .find(|(_, p)| crate::dbus::text(p, "Mode") == "station")
+        .ok_or("iwd sees no Wi-Fi card")?;
+    let net = o
+        .get(path)
+        .and_then(|i| i.get("net.connman.iwd.Station"))
+        .and_then(|s| s.get("ConnectedNetwork"))
+        .and_then(|v| v.as_str())
+        .and_then(|n| o.get(n))
+        .and_then(|i| i.get("net.connman.iwd.Network"))
+        .map(|p| crate::dbus::text(p, "Name"))
+        .unwrap_or_default();
+    Ok((crate::dbus::text(d, "Name"), net))
+}
+
+/// Waits until the Wi-Fi is on `net` and has an address
+fn wait_connected(net: &str, start: Instant) -> Res {
+    while start.elapsed() < Duration::from_secs(20) {
+        thread::sleep(Duration::from_millis(500));
+        let n = crate::wifi::Net::read();
+        let on = n.station.as_ref().is_some_and(|s| s.state == "connected" && s.network == net);
+        if let (true, Some(a)) = (on, n.addresses.first()) {
+            return Ok(Done {
+                said: format!("connected to {net} in {:.1} s, address {}", start.elapsed().as_secs_f32(), a.ip),
+                undo: Vec::new(),
+            });
+        }
+    }
+    Err(format!("not connected to {net} after 20 s"))
+}
+
+fn wifi_connect(net: &str) -> Res {
+    let (dev, _) = station()?;
+    let start = Instant::now();
+    sh("timeout", &["20", "iwctl", "station", &dev, "connect", net])?;
+    wait_connected(net, start)
+}
+
+/// Leaves the network and joins it again: a new address (lease) and new name servers
+fn wifi_reconnect() -> Res {
+    let (dev, net) = station()?;
+    let net = if net.is_empty() {
+        crate::wifi::Net::read().nearby.into_iter().find(|s| s.known).map(|s| s.name).ok_or("no known network in range")?
+    } else {
+        net
+    };
+    let start = Instant::now();
+    let _ = sh("timeout", &["10", "iwctl", "station", &dev, "disconnect"]);
+    sh("timeout", &["20", "iwctl", "station", &dev, "connect", &net])?;
+    wait_connected(&net, start)
+}
+
+fn wifi_power(on: &str) -> Res {
+    if on != "on" && on != "off" {
+        return Err("wifi-power on|off".into());
+    }
+    let (dev, _) = station()?;
+    sh("timeout", &["10", "iwctl", "device", &dev, "set-property", "Powered", on])?;
+    let back = if on == "on" { "off" } else { "on" };
+    Ok(Done { said: format!("Wi-Fi turned {on}"), undo: vec!["wifi-power".into(), back.into()] })
+}
+
+fn wifi_power_save(on: &str) -> Res {
+    let (dev, _) = station()?;
+    sh("iw", &["dev", &dev, "set", "power_save", on])?;
+    Ok(Done { said: format!("Wi-Fi power saving {on}"), undo: Vec::new() })
+}
+
+/// Lifts the software block of a radio (rfkill): wlan or bluetooth
+fn unblock(kind: &str, name: &str) -> Res {
+    sh("rfkill", &["unblock", kind])?;
+    Ok(Done { said: format!("{name} radio unblocked"), undo: Vec::new() })
+}
+
+/// Restarts a system service through sudo sv (iwd, bluetoothd): root, asked first
+fn restart_service(sv: &str) -> Res {
+    let start = Instant::now();
+    sh("sudo", &["-n", "sv", "restart", sv])?;
+    Ok(Done { said: format!("{sv} restarted in {:.1} s", start.elapsed().as_secs_f32()), undo: Vec::new() })
+}
+
+/// A Bluetooth address as bluetoothctl takes it (never an option or a path)
+fn bt_address(a: &str) -> Result<&str, String> {
+    let ok = a.len() == 17 && a.split(':').all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()));
+    if ok { Ok(a) } else { Err(format!("not a Bluetooth address: {a}")) }
+}
+
+fn bt_name(addr: &str) -> String {
+    crate::bluetooth::Bt::read().devices.into_iter().find(|d| d.address == addr).map(|d| d.name).unwrap_or_else(|| addr.into())
+}
+
+fn bt_connect(addr: &str) -> Res {
+    let addr = bt_address(addr)?;
+    sh("timeout", &["20", "bluetoothctl", "connect", addr])?;
+    Ok(Done { said: format!("{} connected", bt_name(addr)), undo: vec!["bt-disconnect".into(), addr.into()] })
+}
+
+fn bt_disconnect(addr: &str) -> Res {
+    let addr = bt_address(addr)?;
+    sh("timeout", &["10", "bluetoothctl", "disconnect", addr])?;
+    Ok(Done { said: format!("{} disconnected", bt_name(addr)), undo: vec!["bt-connect".into(), addr.into()] })
+}
+
+fn bt_reconnect(addr: &str) -> Res {
+    let addr = bt_address(addr)?;
+    let _ = sh("timeout", &["10", "bluetoothctl", "disconnect", addr]);
+    thread::sleep(Duration::from_secs(2));
+    sh("timeout", &["20", "bluetoothctl", "connect", addr])?;
+    Ok(Done { said: format!("{} connected again", bt_name(addr)), undo: Vec::new() })
+}
+
+fn bt_power(on: &str) -> Res {
+    if on != "on" && on != "off" {
+        return Err("bt-power on|off".into());
+    }
+    sh("timeout", &["10", "bluetoothctl", "power", on])?;
+    let back = if on == "on" { "off" } else { "on" };
+    Ok(Done { said: format!("Bluetooth turned {on}"), undo: vec!["bt-power".into(), back.into()] })
+}
+
 fn log_path() -> PathBuf {
     stack::state_dir().join("filigrane/fili-doctor/actions.log")
 }
@@ -306,7 +465,7 @@ pub fn log_file() -> PathBuf {
     log_path()
 }
 
-fn stamp(t: i64) -> String {
+pub fn stamp(t: i64) -> String {
     // SAFETY: localtime_r writes into the tm we own
     let tm = unsafe {
         let t = t as libc::time_t;
@@ -319,12 +478,23 @@ fn stamp(t: i64) -> String {
 
 /// The finding `id` of a fresh check, and its action run
 pub fn fix(id: &str) -> Res {
-    let g = Graph::read()?;
-    let s = Stack::read();
-    let r = crate::sound::diagnose(&g, &s);
-    let f = r.findings.iter().find(|f| f.id == id || f.kind == id).ok_or_else(|| format!("no finding {id} now"))?;
-    let a = f.action.as_ref().ok_or_else(|| format!("{id}: no action for this finding"))?;
+    let a = repair_of(id)?;
     run(&a.verb, &a.args)
+}
+
+/// The action of the finding `id` (or kind) of a fresh check of every domain
+pub fn repair_of(id: &str) -> Result<crate::model::Action, String> {
+    let mut all = crate::wifi::check(true).findings;
+    all.extend(crate::bluetooth::check().findings);
+    if let Ok(g) = Graph::read() {
+        all.extend(crate::sound::diagnose(&g, &Stack::read()).findings);
+    }
+    let f = all.iter().find(|f| f.id == id || f.kind == id).ok_or_else(|| format!("no finding {id} now"))?;
+    let a = f.action.clone().ok_or_else(|| format!("{id}: no action for this finding"))?;
+    if !a.blocked.is_empty() {
+        return Err(a.blocked);
+    }
+    Ok(a)
 }
 
 #[cfg(test)]

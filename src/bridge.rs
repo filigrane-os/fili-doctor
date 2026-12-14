@@ -88,6 +88,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "askLia"]
         fn ask_lia(self: &Fili);
+        // Sismographe (fili-stats) on PipeWire: its memory, processor and restarts over the same days
+        #[qinvokable]
+        #[cxx_name = "openSismographe"]
+        fn open_sismographe(self: &Fili);
         #[qinvokable]
         #[cxx_name = "liaAvailable"]
         fn lia_available(self: &Fili) -> bool;
@@ -101,9 +105,14 @@ pub mod qobject {
         #[qml_element]
         // The last check (fili_doctor::model::Report as JSON), "null" until the first one is done
         #[qproperty(QString, report, READ, NOTIFY = changed)]
+        // The same for the Wi-Fi
+        #[qproperty(QString, wifi, READ, NOTIFY = changed)]
+        #[qproperty(QString, bluetooth, READ, NOTIFY = changed)]
         // The actions log, newest first ([{time, what, said, undo}]), and what "Undo" would undo now ("" when nothing)
         #[qproperty(QString, history, READ, NOTIFY = history_changed)]
         #[qproperty(QString, undoable, READ, NOTIFY = history_changed)]
+        // What happened to the sound lately: {days, sismographe, moments: [{t, kind, template, args, text}]}
+        #[qproperty(QString, recent, READ, NOTIFY = history_changed)]
         // A check is running; the verb of the action running ("" when none)
         #[qproperty(bool, checking, READ, NOTIFY = checking_changed)]
         #[qproperty(QString, running, READ, NOTIFY = running_changed)]
@@ -129,6 +138,9 @@ pub mod qobject {
         // Checks again (in a thread); asked while a check runs, it runs once more after it
         #[qinvokable]
         fn check(self: Pin<&mut Doctor>);
+        // Checks again with the tests that send something: one ping of the gateway, one name looked up (Wi-Fi)
+        #[qinvokable]
+        fn probe(self: Pin<&mut Doctor>);
         // Runs an action of a finding (verb and its arguments as a JSON list), then checks again
         #[qinvokable]
         fn run(self: Pin<&mut Doctor>, verb: &QString, args: &QString);
@@ -371,6 +383,18 @@ impl qobject::Fili {
             .spawn();
     }
 
+    pub fn open_sismographe(&self) {
+        let child = std::process::Command::new("fili-stats")
+            .args(["--app", "a:pipewire"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        if let Ok(mut child) = child {
+            std::thread::spawn(move || child.wait());
+        }
+    }
+
     pub fn ask_lia(&self) {
         let child = std::process::Command::new("fili-ai")
             .arg("here")
@@ -409,13 +433,18 @@ impl qobject::Fili {
 
 pub struct DoctorRust {
     report: QString,
+    wifi: QString,
+    bluetooth: QString,
     history: QString,
     undoable: QString,
+    recent: QString,
     checking: bool,
     running: QString,
     checked: i64,
     // Asked while a check was running: check once more after it
     again: bool,
+    // The next check pings the gateway and looks up a name
+    probe_next: bool,
     // The pw-dump --monitor that follows the graph, and its generation (a new follow() stops the reader of the old one)
     monitor: Option<std::process::Child>,
     generation: Arc<AtomicU64>,
@@ -425,12 +454,16 @@ impl Default for DoctorRust {
     fn default() -> Self {
         Self {
             report: QString::from("null"),
+            wifi: QString::from("null"),
+            bluetooth: QString::from("null"),
             history: QString::from("[]"),
             undoable: QString::default(),
+            recent: QString::from("null"),
             checking: false,
             running: QString::default(),
             checked: 0,
             again: false,
+            probe_next: false,
             monitor: None,
             generation: Arc::new(AtomicU64::new(0)),
         }
@@ -446,6 +479,15 @@ impl Drop for DoctorRust {
     }
 }
 
+fn recent_json(names: &[(String, String)]) -> String {
+    serde_json::json!({
+        "days": fili_doctor::history::DAYS,
+        "sismographe": fili_doctor::history::sismographe(),
+        "moments": fili_doctor::history::recent(fili_doctor::stack::now(), names),
+    })
+    .to_string()
+}
+
 fn history_json() -> (String, String) {
     (serde_json::to_string(&actions::history(200)).unwrap_or_else(|_| "[]".into()), actions::undoable().unwrap_or_default())
 }
@@ -458,13 +500,18 @@ impl qobject::Doctor {
         }
         self.as_mut().rust_mut().checking = true;
         self.as_mut().checking_changed();
+        let probe = std::mem::take(&mut self.as_mut().rust_mut().probe_next);
         let qt = self.qt_thread();
         std::thread::spawn(move || {
             // FILI_DOCTOR_REPORT=FILE: a saved report instead of this computer (pictures of a problem, tests of the window)
             let saved = std::env::var_os("FILI_DOCTOR_REPORT").and_then(|p| std::fs::read_to_string(p).ok());
+            let mut names = Vec::new();
             let checked = match saved {
                 Some(t) => Ok(t),
-                None => sound::check().map(|r| serde_json::to_string(&r).unwrap_or_else(|_| "null".into())),
+                None => sound::check_named().map(|(r, n)| {
+                    names = n;
+                    serde_json::to_string(&r).unwrap_or_else(|_| "null".into())
+                }),
             };
             let text = match checked {
                 Ok(t) => t,
@@ -473,19 +520,33 @@ impl qobject::Doctor {
                     serde_json::json!({ "error": e }).to_string()
                 }
             };
+            // FILI_DOCTOR_WIFI=FILE: the same for the Wi-Fi
+            let wifi = match std::env::var_os("FILI_DOCTOR_WIFI").and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => t,
+                None => serde_json::to_string(&fili_doctor::wifi::check(probe)).unwrap_or_else(|_| "null".into()),
+            };
+            // FILI_DOCTOR_BLUETOOTH=FILE: the same for the Bluetooth
+            let bluetooth = match std::env::var_os("FILI_DOCTOR_BLUETOOTH").and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => t,
+                None => serde_json::to_string(&fili_doctor::bluetooth::check()).unwrap_or_else(|_| "null".into()),
+            };
             let (history, undoable) = history_json();
+            let recent = recent_json(&names);
             let _ = qt.queue(move |mut d| {
                 {
                     let mut r = d.as_mut().rust_mut();
                     r.report = QString::from(&text);
+                    r.wifi = QString::from(&wifi);
+                    r.bluetooth = QString::from(&bluetooth);
                     r.checked = fili_doctor::stack::now();
                     r.checking = false;
                 }
                 d.as_mut().changed();
                 d.as_mut().checking_changed();
-                if d.history.to_string() != history || d.undoable.to_string() != undoable {
+                if d.history.to_string() != history || d.undoable.to_string() != undoable || d.recent.to_string() != recent {
                     d.as_mut().rust_mut().history = QString::from(&history);
                     d.as_mut().rust_mut().undoable = QString::from(&undoable);
+                    d.as_mut().rust_mut().recent = QString::from(&recent);
                     d.as_mut().history_changed();
                 }
                 if std::mem::take(&mut d.as_mut().rust_mut().again) {
@@ -493,6 +554,11 @@ impl qobject::Doctor {
                 }
             });
         });
+    }
+
+    pub fn probe(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().probe_next = true;
+        self.check();
     }
 
     pub fn run(mut self: Pin<&mut Self>, verb: &QString, args: &QString) {
@@ -518,6 +584,10 @@ impl qobject::Doctor {
                 d.as_mut().rust_mut().running = QString::default();
                 d.as_mut().running_changed();
                 d.as_mut().finished(ok, &QString::from(&said));
+                // After a repair of the Wi-Fi, test the connection it gave
+                if verb.starts_with("wifi") || verb == "restart-iwd" || verb == "unblock-wifi" {
+                    d.as_mut().rust_mut().probe_next = true;
+                }
                 d.check();
             });
         });

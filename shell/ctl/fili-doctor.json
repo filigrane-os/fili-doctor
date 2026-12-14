@@ -33,9 +33,23 @@
       "keys": "Ctrl+1"
     },
     {
+      "name": "wifi",
+      "label": "Wi-Fi",
+      "keys": "Ctrl+2"
+    },
+    {
+      "name": "bluetooth",
+      "label": "Bluetooth",
+      "keys": "Ctrl+3"
+    },
+    {
+      "name": "test",
+      "label": "Test the Connection"
+    },
+    {
       "name": "actions",
       "label": "Actions",
-      "keys": "Ctrl+2"
+      "keys": "Ctrl+4"
     },
     {
       "name": "refresh",

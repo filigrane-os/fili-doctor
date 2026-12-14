@@ -49,7 +49,7 @@ install-data:
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/fili-doctor $(DESTDIR)$(BINDIR)/fili-doctor-window $(DESTDIR)$(BINDIR)/synoptique
 	rm -f $(DESTDIR)$(DATADIR)/applications/fili-doctor.desktop $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-doctor.svg
-	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-doctor.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-doctor.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-doctor.md
+	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-doctor.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-doctor.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-doctor.md $(DESTDIR)$(DATADIR)/filigrane/shell/incident/fili-doctor.toml $(DESTDIR)$(DATADIR)/filigrane/shell/incident/fili-doctor-wifi.toml $(DESTDIR)$(DATADIR)/filigrane/shell/incident/fili-doctor-bluetooth.toml
 	for f in LICENSE licenses/*; do rm -f $(DESTDIR)$(DATADIR)/licenses/fili-doctor/$$(basename $$f); done
 	-rmdir $(DESTDIR)$(DATADIR)/licenses/fili-doctor
 

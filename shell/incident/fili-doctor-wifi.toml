@@ -1,0 +1,6 @@
+# Incident handler (docs/api.md of Filigrane, "Incident handlers"): a problem of the Wi-Fi (fili-doctor check wifi
+# --incident) offers "Repair", which opens Synoptique on the Wi-Fi diagram.
+label = "Repair"
+command = "fili-doctor-window --page wifi"
+treats = "system/wifi"
+input = "none"
