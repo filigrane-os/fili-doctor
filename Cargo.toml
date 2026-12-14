@@ -5,7 +5,7 @@ members = [".", "core"]
 
 [package]
 name = "fili-doctor"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Synoptique (fili-doctor): the system as live diagrams, with the action that repairs the broken link"
 license = "GPL-3.0-or-later"

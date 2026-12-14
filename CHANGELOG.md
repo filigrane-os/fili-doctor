@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - "Recently" on the Wi-Fi and Bluetooth pages too: the drops of the Wi-Fi with their reason and how long they lasted, the
   networks joined (iwd's log), the devices that connected, the Bluetooth sound that started or broke off, the restarts of

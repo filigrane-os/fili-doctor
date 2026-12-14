@@ -1,6 +1,6 @@
 [package]
 name = "fili-doctor-core"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Synoptique (fili-doctor): the checks, the diagrams and the repair actions, without Qt"
 license = "GPL-3.0-or-later"
