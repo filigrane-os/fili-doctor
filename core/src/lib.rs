@@ -2,6 +2,7 @@
 //! that follow from it (sound.rs, a pure function so that recorded graphs can be tested), and the actions that repair
 //! (actions.rs). Used by `fili-doctor` (main.rs) and by the window (the crate above).
 pub mod actions;
+pub mod history;
 pub mod model;
 pub mod monitor;
 pub mod pw;

@@ -187,5 +187,15 @@
  "Why Some Are Unavailable…": "Pourquoi certaines sont indisponibles…",
  "repair": "répare",
  "%1 is virtual: no sound comes out of it. Choose a real output.": "%1 est virtuelle : aucun son n’en sort. Choisissez une vraie sortie.",
- "Actions…": "Actions…"
+ "Actions…": "Actions…",
+ "%1 had stopped: the sound guard started it again": "%1 s’était arrêté : le gardien du son l’a relancé",
+ "%1 kept stopping: the sound guard waited before trying again": "%1 s’arrêtait sans cesse : le gardien du son a attendu avant de réessayer",
+ "Nothing happened to the sound in the last %1 days.": "Rien n’est arrivé au son ces %1 derniers jours.",
+ "Open in Sismographe": "Ouvrir dans Sismographe",
+ "Recently": "Récemment",
+ "Restarts of the sound, wake-ups after sleep and changes made by Synoptique, in the last %1 days.": "Redémarrages du son, sorties de veille et changements faits par Synoptique, ces %1 derniers jours.",
+ "Synoptique changed: %1": "Synoptique a changé : %1",
+ "The computer woke up after %1 of sleep": "L’ordinateur est sorti de veille après %1",
+ "Today %1": "Aujourd’hui %1",
+ "Yesterday %1": "Hier %1"
 }

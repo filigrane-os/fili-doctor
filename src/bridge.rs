@@ -88,6 +88,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "askLia"]
         fn ask_lia(self: &Fili);
+        // Sismographe (fili-stats) on PipeWire: its memory, processor and restarts over the same days
+        #[qinvokable]
+        #[cxx_name = "openSismographe"]
+        fn open_sismographe(self: &Fili);
         #[qinvokable]
         #[cxx_name = "liaAvailable"]
         fn lia_available(self: &Fili) -> bool;
@@ -104,6 +108,8 @@ pub mod qobject {
         // The actions log, newest first ([{time, what, said, undo}]), and what "Undo" would undo now ("" when nothing)
         #[qproperty(QString, history, READ, NOTIFY = history_changed)]
         #[qproperty(QString, undoable, READ, NOTIFY = history_changed)]
+        // What happened to the sound lately: {days, sismographe, moments: [{t, kind, template, args, text}]}
+        #[qproperty(QString, recent, READ, NOTIFY = history_changed)]
         // A check is running; the verb of the action running ("" when none)
         #[qproperty(bool, checking, READ, NOTIFY = checking_changed)]
         #[qproperty(QString, running, READ, NOTIFY = running_changed)]
@@ -371,6 +377,18 @@ impl qobject::Fili {
             .spawn();
     }
 
+    pub fn open_sismographe(&self) {
+        let child = std::process::Command::new("fili-stats")
+            .args(["--app", "a:pipewire"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        if let Ok(mut child) = child {
+            std::thread::spawn(move || child.wait());
+        }
+    }
+
     pub fn ask_lia(&self) {
         let child = std::process::Command::new("fili-ai")
             .arg("here")
@@ -411,6 +429,7 @@ pub struct DoctorRust {
     report: QString,
     history: QString,
     undoable: QString,
+    recent: QString,
     checking: bool,
     running: QString,
     checked: i64,
@@ -427,6 +446,7 @@ impl Default for DoctorRust {
             report: QString::from("null"),
             history: QString::from("[]"),
             undoable: QString::default(),
+            recent: QString::from("null"),
             checking: false,
             running: QString::default(),
             checked: 0,
@@ -446,6 +466,15 @@ impl Drop for DoctorRust {
     }
 }
 
+fn recent_json(names: &[(String, String)]) -> String {
+    serde_json::json!({
+        "days": fili_doctor::history::DAYS,
+        "sismographe": fili_doctor::history::sismographe(),
+        "moments": fili_doctor::history::recent(fili_doctor::stack::now(), names),
+    })
+    .to_string()
+}
+
 fn history_json() -> (String, String) {
     (serde_json::to_string(&actions::history(200)).unwrap_or_else(|_| "[]".into()), actions::undoable().unwrap_or_default())
 }
@@ -462,9 +491,13 @@ impl qobject::Doctor {
         std::thread::spawn(move || {
             // FILI_DOCTOR_REPORT=FILE: a saved report instead of this computer (pictures of a problem, tests of the window)
             let saved = std::env::var_os("FILI_DOCTOR_REPORT").and_then(|p| std::fs::read_to_string(p).ok());
+            let mut names = Vec::new();
             let checked = match saved {
                 Some(t) => Ok(t),
-                None => sound::check().map(|r| serde_json::to_string(&r).unwrap_or_else(|_| "null".into())),
+                None => sound::check_named().map(|(r, n)| {
+                    names = n;
+                    serde_json::to_string(&r).unwrap_or_else(|_| "null".into())
+                }),
             };
             let text = match checked {
                 Ok(t) => t,
@@ -474,6 +507,7 @@ impl qobject::Doctor {
                 }
             };
             let (history, undoable) = history_json();
+            let recent = recent_json(&names);
             let _ = qt.queue(move |mut d| {
                 {
                     let mut r = d.as_mut().rust_mut();
@@ -483,9 +517,10 @@ impl qobject::Doctor {
                 }
                 d.as_mut().changed();
                 d.as_mut().checking_changed();
-                if d.history.to_string() != history || d.undoable.to_string() != undoable {
+                if d.history.to_string() != history || d.undoable.to_string() != undoable || d.recent.to_string() != recent {
                     d.as_mut().rust_mut().history = QString::from(&history);
                     d.as_mut().rust_mut().undoable = QString::from(&undoable);
+                    d.as_mut().rust_mut().recent = QString::from(&recent);
                     d.as_mut().history_changed();
                 }
                 if std::mem::take(&mut d.as_mut().rust_mut().again) {

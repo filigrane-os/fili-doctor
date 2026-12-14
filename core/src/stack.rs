@@ -202,7 +202,7 @@ pub fn read_log(path: &Path, now: i64) -> Vec<LogLine> {
     lines[start..].iter().map(|l| LogLine { time: line_time(l, now), text: l.to_string() }).collect()
 }
 
-fn line_time(line: &str, now: i64) -> Option<i64> {
+pub(crate) fn line_time(line: &str, now: i64) -> Option<i64> {
     let num = |s: &str| s.parse::<i32>().ok();
     let b = line.as_bytes();
     // "YYYY-MM-DD HH:MM:SS"

@@ -32,10 +32,17 @@ pub struct Sound<'a> {
 /// A fresh check of the live system. With PipeWire itself down the report says so (an empty graph); an error only when
 /// pw-dump fails while PipeWire runs.
 pub fn check() -> Result<Report, String> {
+    check_named().map(|(r, _)| r)
+}
+
+/// The check, and the names of the cards for the moments of `history` (`history::names`)
+pub fn check_named() -> Result<(Report, Vec<(String, String)>), String> {
     let s = Stack::read();
     match Graph::read() {
-        Ok(g) => Ok(diagnose(&g, &s)),
-        Err(_) if s.component("pipewire").is_some_and(|c| c.procs.is_empty()) => Ok(diagnose(&Graph::default(), &s)),
+        Ok(g) => Ok((diagnose(&g, &s), crate::history::names(&g))),
+        Err(_) if s.component("pipewire").is_some_and(|c| c.procs.is_empty()) => {
+            Ok((diagnose(&Graph::default(), &s), Vec::new()))
+        }
         Err(e) => Err(e),
     }
 }
@@ -1357,6 +1364,10 @@ mod tests {
     #[test]
     fn every_card_offers_its_actions() {
         let r = diagnose(&graph(&broken_graph()), &healthy_stack());
+        // The incident says the most serious finding first, then how many others
+        let message = r.incident_message().unwrap();
+        assert!(message.starts_with(&r.findings[0].text), "{message}");
+        assert!(message.ends_with(&format!("And {} other problems.", r.findings.len() - 1)), "{message}");
         let on = |id: &str| r.diagram.nodes.iter().find(|n| n.id == id).unwrap_or_else(|| panic!("no card {id}")).actions.clone();
         // Chrome: the repair first, and it is marked so
         let chrome = on("node:179");

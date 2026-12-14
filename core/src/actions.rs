@@ -306,7 +306,7 @@ pub fn log_file() -> PathBuf {
     log_path()
 }
 
-fn stamp(t: i64) -> String {
+pub fn stamp(t: i64) -> String {
     // SAFETY: localtime_r writes into the tm we own
     let tm = unsafe {
         let t = t as libc::time_t;

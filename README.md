@@ -30,10 +30,12 @@ Arguments: `--page sound|actions`, `--node ID`, `--menu ID` (what that card can 
 ## Command line
 
     fili-doctor check [--json]                what is wrong (exit 0 healthy, 1 finding, 2 cannot check)
+    fili-doctor check --incident              and notify it (fili-incident), with "Repair"
     fili-doctor graph [--json]                the diagram the window draws
     fili-doctor fix FINDING [--yes]           runs the action of a finding (its id or kind, from check)
     fili-doctor undo                          takes back the last change of the default output
     fili-doctor log                           the actions run, and how to undo them
+    fili-doctor recent [--json]               the last 7 days of the sound: restarts, wake-ups, changes
 
 The actions themselves (`set-default`, `unmute`, `move-stream`, `restart-sound`, `stop-process`, `set-profile`,
 `forget-output`, `remove-output`) are commands too: `fili-doctor help` lists them. Every action is written to

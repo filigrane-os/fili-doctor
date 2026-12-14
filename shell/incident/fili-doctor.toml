@@ -1,0 +1,6 @@
+# Incident handler (docs/api.md of Filigrane, "Incident handlers"): a problem of the sound (fili-doctor check sound
+# --incident, run by fili-audio-guard after a restart) offers "Repair", which opens Synoptique on the sound diagram.
+label = "Repair"
+command = "fili-doctor-window --page sound"
+treats = "system/sound"
+input = "none"

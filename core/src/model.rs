@@ -139,3 +139,16 @@ mod tests {
         assert_eq!(fill("%1 plays to %2", &["Chrome".into(), "nothing".into()]), "Chrome plays to nothing");
     }
 }
+
+impl Report {
+    /// The message of an incident (fili-incident system sound): the most serious finding, then how many others; the
+    /// notification shows the first line. None when nothing is wrong
+    pub fn incident_message(&self) -> Option<String> {
+        let first = self.findings.first()?;
+        Some(match self.findings.len() {
+            1 => first.text.clone(),
+            2 => format!("{}\nAnd 1 other problem.", first.text),
+            n => format!("{}\nAnd {} other problems.", first.text, n - 1),
+        })
+    }
+}

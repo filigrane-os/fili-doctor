@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- "Recently" under the diagrams: the restarts of the sound guard, the wake-ups after sleep (Sismographe) and the changes
+  made by Synoptique over the last 7 days, with "Open in Sismographe"; `fili-doctor recent [--json]`.
+- `fili-doctor check --incident`: what is wrong becomes a notification of `fili-incident`, with "Repair" that opens the
+  sound diagram (`shell/incident/fili-doctor.toml`); `fili-audio-guard` runs it after restarting the sound.
+
 ## 0.1.0
 
 - The sound as a diagram with fixed columns (applications, routing, effects, outputs, cards, devices; and what records),

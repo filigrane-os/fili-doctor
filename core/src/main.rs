@@ -2,25 +2,29 @@
 // repairs it (README.md).
 // fili-doctor [--domain sound] | ctl ...         the window, or a command to it: fili-doctor-window, next to this program
 // fili-doctor check [sound] [--json]             the findings; exit 0 healthy, 1 finding, 2 cannot check
+//                     [--incident]               and the most serious one as an incident (fili-incident system sound),
+//                                                with "Repair" (shell/incident/fili-doctor.toml); fili-audio-guard
 // fili-doctor graph [sound] [--json]             the diagram the window draws (nodes, columns, links, states)
 // fili-doctor fix FINDING [--yes]                runs the action of a finding (its id or kind, from check)
 // fili-doctor ACTION ARGS...                     set-default NAME | unmute NAME | move-stream ID SINK | restart-sound
 //                                                | stop-process PID... | set-profile DEVICE INDEX | forget-output OLD KEEP
 //                                                | remove-output NAME | undo
 // fili-doctor log                                the actions run, with how to undo them
+// fili-doctor recent [--json]                    what happened to the sound in the last 7 days (restarts, wake-ups, changes)
 use fili_doctor::model::{Report, State};
-use fili_doctor::{actions, sound};
+use fili_doctor::{actions, history, sound};
 use std::os::unix::process::CommandExt;
 use std::{env, fs, process};
 
 const USAGE: &str = "usage: fili-doctor [--domain sound] [--no-header] [--no-footer]     open the window
        fili-doctor ctl [--pid PID] action NAME [ARG] | state | actions
-       fili-doctor check [sound] [--json]       what is wrong (exit 0 healthy, 1 finding)
+       fili-doctor check [sound] [--json] [--incident]  what is wrong (exit 0 healthy, 1 finding); --incident: notify it
        fili-doctor graph [sound] [--json]       the diagram
        fili-doctor fix FINDING [--yes]          run the action of a finding
        fili-doctor set-default NAME | unmute NAME | move-stream STREAM-ID SINK | restart-sound | stop-process PID...
                    | set-profile DEVICE-ID INDEX | forget-output OLD KEEP | remove-output NAME | undo
        fili-doctor log                          the actions run, and how to undo them
+       fili-doctor recent [--json]              the last 7 days of the sound: restarts, wake-ups, changes
 domains: sound (Wi-Fi and Bluetooth come next)";
 
 fn main() {
@@ -38,6 +42,7 @@ fn main() {
             0
         }
         Some("check") => check(&rest),
+        Some("recent") => recent(&rest),
         Some("graph") => graph(&rest),
         Some("fix") => fix(&rest),
         Some("log") => {
@@ -115,7 +120,36 @@ fn check(args: &[String]) -> i32 {
             }
         }
     }
+    if args.iter().any(|a| a == "--incident") {
+        incident(&r);
+    }
     if r.findings.is_empty() { 0 } else { 1 }
+}
+
+/// Hands what is wrong to fili-incident, which notifies it once an hour at most (nothing when it is not installed)
+fn incident(r: &Report) {
+    let Some(message) = r.incident_message() else { return };
+    let _ = process::Command::new("fili-incident")
+        .args(["system", "sound", &message])
+        .stdin(process::Stdio::null())
+        .stdout(process::Stdio::null())
+        .stderr(process::Stdio::null())
+        .status();
+}
+
+fn recent(args: &[String]) -> i32 {
+    let names = fili_doctor::pw::Graph::read().map(|g| history::names(&g)).unwrap_or_default();
+    let m = history::recent(fili_doctor::stack::now(), &names);
+    if args.iter().any(|a| a == "--json") {
+        println!("{}", serde_json::to_string_pretty(&m).unwrap_or_default());
+    } else if m.is_empty() {
+        println!("nothing happened to the sound in the last {} days", history::DAYS);
+    } else {
+        for x in &m {
+            println!("{}  {}", fili_doctor::actions::stamp(x.t), x.text);
+        }
+    }
+    0
 }
 
 fn graph(args: &[String]) -> i32 {

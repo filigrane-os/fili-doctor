@@ -31,6 +31,7 @@ ApplicationWindow {
     readonly property var report: JSON.parse(doctor.report)
     readonly property var history: JSON.parse(doctor.history)
     readonly property string undoable: doctor.undoable
+    readonly property var recent: JSON.parse(doctor.recent)
     readonly property string running: doctor.running
     readonly property string logFile: doctor.logFile()
     readonly property var findings: report && report.findings ? report.findings : []
