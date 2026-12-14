@@ -10,3 +10,7 @@
   extra process, turn a card on or switch a headset to music quality, forget or remove a stale output; an actions log, and
   undo of a change of the default output.
 - Command line: `check`, `graph`, `fix`, `undo`, `log`; the window follows the sound graph while open, without polling.
+- Actions on every card: a button under it (its repair, its only action or "Actions…"), a right click with all it can do,
+  greyed with the reason and what would let it run.
+- Following the graph ignores the programs that only talk to PipeWire (`pw-dump`, `wpctl`): a check no longer starts
+  another one, in a loop.

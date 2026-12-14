@@ -548,10 +548,16 @@ impl qobject::Doctor {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         std::thread::spawn(move || {
             use std::io::BufRead;
+            // The first array (the whole graph) always counts; after it, only what is not a client coming or going
+            let mut follow = fili_doctor::monitor::Follow::default();
+            let mut first = true;
             for line in std::io::BufReader::new(out).lines() {
-                if line.is_err() || tx.send(()).is_err() {
+                let Ok(line) = line else { return };
+                let matters = follow.line(&line);
+                if (matters || (first && line.trim_end() == "]")) && tx.send(()).is_err() {
                     return;
                 }
+                first &= line.trim_end() != "]";
             }
         });
         std::thread::spawn(move || {
