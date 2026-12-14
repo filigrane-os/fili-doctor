@@ -32,4 +32,12 @@ Page {
         Heading { text: Fili.tr("From the names to the card") }
         Chain { win: page.win; diagram: page.report ? page.report.diagram : null }
     }
+
+    // ---- Recently: drops, networks joined, wake-ups and changes of the last days ---------------------------------------
+    Recently {
+        win: page.win
+        moments: page.win.recent && page.win.recent.wifi ? page.win.recent.wifi : []
+        emptyText: Fili.tr("Nothing happened to the Wi-Fi in the last %1 days.")
+        introText: Fili.tr("Drops of the Wi-Fi, networks joined, wake-ups after sleep and changes made by Synoptique, in the last %1 days.")
+    }
 }

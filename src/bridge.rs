@@ -479,11 +479,15 @@ impl Drop for DoctorRust {
     }
 }
 
-fn recent_json(names: &[(String, String)]) -> String {
+/// The "Recently" bands: `moments` for the sound, `wifi` and `bluetooth`; `bt_names`: device address → name
+fn recent_json(names: &[(String, String)], bt_names: &[(String, String)]) -> String {
+    let now = fili_doctor::stack::now();
     serde_json::json!({
         "days": fili_doctor::history::DAYS,
         "sismographe": fili_doctor::history::sismographe(),
-        "moments": fili_doctor::history::recent(fili_doctor::stack::now(), names),
+        "moments": fili_doctor::history::recent(now, names),
+        "wifi": fili_doctor::history::recent_wifi(now),
+        "bluetooth": fili_doctor::history::recent_bluetooth(now, bt_names),
     })
     .to_string()
 }
@@ -526,12 +530,17 @@ impl qobject::Doctor {
                 None => serde_json::to_string(&fili_doctor::wifi::check(probe)).unwrap_or_else(|_| "null".into()),
             };
             // FILI_DOCTOR_BLUETOOTH=FILE: the same for the Bluetooth
+            let mut bt_names = Vec::new();
             let bluetooth = match std::env::var_os("FILI_DOCTOR_BLUETOOTH").and_then(|p| std::fs::read_to_string(p).ok()) {
                 Some(t) => t,
-                None => serde_json::to_string(&fili_doctor::bluetooth::check()).unwrap_or_else(|_| "null".into()),
+                None => {
+                    let (r, n) = fili_doctor::bluetooth::check_named();
+                    bt_names = n;
+                    serde_json::to_string(&r).unwrap_or_else(|_| "null".into())
+                }
             };
             let (history, undoable) = history_json();
-            let recent = recent_json(&names);
+            let recent = recent_json(&names, &bt_names);
             let _ = qt.queue(move |mut d| {
                 {
                     let mut r = d.as_mut().rust_mut();
