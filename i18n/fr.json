@@ -298,7 +298,7 @@
  "unsteady": "instable",
  "%1 connected": "%1 connecté",
  "%1 of %2 connected": "%1 sur %2 connectés",
- "Devices that connected, sound that started or broke off, wake-ups after sleep and changes made by Synoptique, in the last %1 days.": "Appareils connectés, son lancé ou coupé, réveils après la veille et changements faits par Synoptique, sur les %1 derniers jours.",
+ "Devices that connected or were lost, the reconnection after a wake-up, sound that started or broke off, wake-ups after sleep and changes made by Synoptique, in the last %1 days.": "Appareils connectés ou perdus, reconnexion après un réveil, son lancé ou coupé, réveils après la veille et changements faits par Synoptique, sur les %1 derniers jours.",
  "Drops of the Wi-Fi, networks joined, wake-ups after sleep and changes made by Synoptique, in the last %1 days.": "Coupures du Wi-Fi, réseaux rejoints, réveils après la veille et changements faits par Synoptique, sur les %1 derniers jours.",
  "Internet": "Internet",
  "Names are found, but %1 does not answer: the box has no Internet, or a login page of the network waits in the browser.": "Les noms sont trouvés, mais %1 ne répond pas : la box n’a pas Internet, ou une page de connexion du réseau attend dans le navigateur.",
@@ -514,5 +514,11 @@
  "Synoptique made %1 the default input (before: %2)": "Synoptique a mis %1 en entrée par défaut (avant : %2)",
  "Synoptique made %1 the default output (before: %2)": "Synoptique a mis %1 en sortie par défaut (avant : %2)",
  "Synoptique turned %1 on, at 30 %": "Synoptique a rallumé %1, à 30 %",
- "Synoptique turned %1 on": "Synoptique a rallumé %1"
+ "Synoptique turned %1 on": "Synoptique a rallumé %1",
+ "%1 disconnected for %2": "%1 déconnecté pendant %2",
+ "%1 disconnected": "%1 déconnecté",
+ "%1 did not come back (%2 failed tries to reconnect it)": "%1 n’est pas revenu (%2 essais de reconnexion échoués)",
+ "%1 came back after %2 failed tries": "%1 est revenu après %2 essais échoués",
+ "%1 did not come back after the computer woke up (%2 ago): move it or reconnect it.": "%1 n’est pas revenu après le réveil de l’ordinateur (il y a %2) : bougez-le ou reconnectez-le.",
+ "not back": "pas revenu"
 }

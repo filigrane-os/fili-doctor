@@ -13,6 +13,10 @@ use crate::wifi::{Radio, pid_of, radio};
 
 /// How far back the log of the sound guard counts the sound that broke off
 const BREAKS_WINDOW: i64 = 3600;
+/// After a wake-up, a paired keyboard or mouse that is still disconnected within this long is worth saying
+const WAKE_WINDOW: i64 = 1800;
+/// ... but not in the first seconds: devices take a moment to come back
+const WAKE_GRACE: i64 = 60;
 /// Below this charge (%), a device is said to be low
 const LOW_BATTERY: i64 = 15;
 /// The most paired devices shown (connected ones first)
@@ -75,6 +79,8 @@ pub struct Bt {
     pub audio: Option<Vec<Audio>>,
     /// When the Bluetooth sound broke off, by device address
     pub breaks: Vec<(String, i64)>,
+    /// When the computer last woke up from sleep (Sismographe's events)
+    pub wake: Option<i64>,
     pub now: i64,
 }
 
@@ -124,6 +130,7 @@ impl Bt {
         b.audio = Graph::read().ok().map(|g| audio_of(&g));
         let log = crate::stack::state_dir().join("filigrane/logs/audio-guard.log");
         b.breaks = breaks(&crate::stack::read_log(&log, now));
+        b.wake = crate::history::last_wake(now);
         b
     }
 }
@@ -354,6 +361,20 @@ fn findings(b: &Bt) -> Vec<Finding> {
         ));
         return out;
     }
+    // A keyboard or a mouse that does not come back after the computer woke up
+    if let Some(w) = b.wake.filter(|w| (WAKE_GRACE..WAKE_WINDOW).contains(&(b.now - w))) {
+        for d in b.devices.iter().filter(|d| d.paired && d.trusted && !d.connected && d.icon.starts_with("input")) {
+            out.push(finding(
+                &format!("bt-input-lost:{}", d.address),
+                "bt-input-lost",
+                State::Warning,
+                Some(dev_id(d)),
+                msg("%1 did not come back after the computer woke up (%2 ago): move it or reconnect it."),
+                &[name_of(d), crate::history::duration(b.now - w)],
+                Some(connect(d)),
+            ));
+        }
+    }
     for d in b.devices.iter().filter(|d| d.connected) {
         let name = name_of(d);
         if is_audio(d) {
@@ -408,6 +429,7 @@ fn word_of(kind: &str) -> &'static str {
         "bt-no-sound" => msg("no sound"),
         "bt-sound-breaks" => msg("unsteady"),
         "bt-battery" => msg("battery low"),
+        "bt-input-lost" => msg("not back"),
         _ => "",
     }
 }
@@ -680,6 +702,7 @@ mod tests {
                 others: vec![(2, "Headset Head Unit (HSP/HFP)".into(), true)],
             }]),
             breaks: Vec::new(),
+            wake: None,
             now: 10_000,
         }
     }
@@ -736,6 +759,33 @@ mod tests {
         assert_eq!(r.findings[0].action.as_ref().unwrap().verb, "bt-reconnect");
         // Without a sound graph, nothing is said
         b.audio = None;
+        assert!(diagnose(&b).findings.is_empty());
+    }
+
+    #[test]
+    fn an_input_device_that_does_not_come_back_after_a_wake_up_is_a_warning() {
+        let mut b = healthy();
+        b.devices.push(Device {
+            address: "F3:1C:BE:85:F9:F7".into(),
+            name: "MX Master".into(),
+            icon: "input-mouse".into(),
+            paired: true,
+            trusted: true,
+            ..Default::default()
+        });
+        // Woke up 5 minutes ago
+        b.wake = Some(b.now - 300);
+        let r = diagnose(&b);
+        assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+        assert_eq!(r.findings[0].kind, "bt-input-lost");
+        // Just woke up (it is still on its way), long ago, or never slept: nothing to say
+        for w in [Some(b.now - 10), Some(b.now - 7200), None] {
+            b.wake = w;
+            assert!(diagnose(&b).findings.is_empty(), "{w:?}");
+        }
+        // A headset that is off is not a keyboard or a mouse
+        b.wake = Some(b.now - 300);
+        b.devices.last_mut().unwrap().icon = "audio-headset".into();
         assert!(diagnose(&b).findings.is_empty());
     }
 

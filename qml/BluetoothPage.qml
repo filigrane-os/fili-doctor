@@ -30,6 +30,6 @@ Page {
         win: page.win
         moments: page.win.recent && page.win.recent.bluetooth ? page.win.recent.bluetooth : []
         emptyText: Fili.tr("Nothing happened to the Bluetooth in the last %1 days.")
-        introText: Fili.tr("Devices that connected, sound that started or broke off, wake-ups after sleep and changes made by Synoptique, in the last %1 days.")
+        introText: Fili.tr("Devices that connected or were lost, the reconnection after a wake-up, sound that started or broke off, wake-ups after sleep and changes made by Synoptique, in the last %1 days.")
     }
 }
