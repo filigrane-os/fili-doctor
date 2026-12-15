@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Bluetooth "Recently": a device that was lost ("MX Master disconnected for 25 s", or still disconnected) and what the
+  reconnection after a wake-up did (several failed tries, or a device that never came back). Filigrane's hooks write
+  both to the system log (`fili-bt`, `fili-bt-autoconnect`); the kernel's connections count only before the first line.
+
 ## 0.4.0
 
 - Power & heat as a diagram (Power source → Limits → Processor → Heat → Cooling) from /sys: the charger and the

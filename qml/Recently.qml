@@ -81,7 +81,7 @@ Column {
         case "wake": return "sun";
         case "action": return "history";
         case "drop": case "join": return "wifi";
-        case "connect": return "bluetooth";
+        case "connect": case "lost": return "bluetooth";
         case "play": case "break": return "headphones";
         case "throttle": return "thermometer";
         case "sleep-failed": return "moon";
@@ -93,7 +93,7 @@ Column {
     function tone(kind) {
         if (kind === "crash-loop" || kind === "break" || kind === "failed")
             return FiliTheme.danger;
-        if (kind === "restart" || kind === "drop" || kind === "throttle" || kind === "sleep-failed")
+        if (kind === "restart" || kind === "drop" || kind === "lost" || kind === "throttle" || kind === "sleep-failed")
             return FiliTheme.warning;
         return FiliTheme.textSecondary;
     }
