@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Power & heat as a diagram (Power source → Limits → Processor → Heat → Cooling) from /sys: the charger and the
   battery (charge, health, cycles), the power limit against what the processor is made for, the energy preference, the
