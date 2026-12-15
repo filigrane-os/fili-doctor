@@ -1,6 +1,7 @@
 //! What happened lately, newest first, for the "Recently" band under each diagram and `fili-doctor recent [DOMAIN]`.
 //! The sound: the restarts of the sound guard (fili-audio-guard's log). The Wi-Fi: its drops and the networks it joined
-//! (iwd in the system log). The Bluetooth: the devices that connected (the kernel), the sound of a headset that started
+//! (iwd in the system log). The Bluetooth: the devices that connected and the ones that were lost, and what the
+//! reconnection after a wake-up did (the hooks of Filigrane in the system log, the kernel before them), the sound of a headset that started
 //! or broke off (bluetoothd, the sound guard), the restarts of bluetoothd. All three: the wake-ups after sleep
 //! (Sismographe's events, the first suspect when something goes after a lid was closed) and the changes made by
 //! Synoptique (its actions log).
@@ -19,7 +20,7 @@ pub const MAX: usize = 12;
 pub struct Moment {
     /// Unix time
     pub t: i64,
-    /// "restart" | "crash-loop" | "wake" | "action" | "drop" | "join" | "connect" | "play" | "break"
+    /// "restart" | "crash-loop" | "wake" | "action" | "drop" | "join" | "connect" | "lost" | "play" | "break"
     pub kind: String,
     /// English, with %1, %2 for `args` (the window translates it and fills it in)
     pub template: String,
@@ -96,7 +97,18 @@ pub fn recent_bluetooth(now: i64, names: &[(String, String)]) -> Vec<Moment> {
     let actions = fs::read_to_string(state.join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
     let guard = stack::read_log(&state.join("filigrane/logs/audio-guard.log"), now);
     let mut all = from_bluetoothd(&crate::syslog::lines("daemon", "bluetoothd[", since, now), names);
-    all.extend(from_kernel(&crate::syslog::lines("kernel", "BLUETOOTH HID", since, now), names));
+    let hook = crate::syslog::lines("daemon", "fili-bt", since, now);
+    let links = from_btlog(&hook, names);
+    // The hook (fili-bt-log) sees every device and every loss; the kernel only the input devices that connect: the
+    // kernel's moments count only before the hook's first line
+    let hook_from = hook.iter().find(|(_, l)| l.contains(" fili-bt: ")).map(|(t, _)| *t);
+    all.extend(
+        from_kernel(&crate::syslog::lines("kernel", "BLUETOOTH HID", since, now), names)
+            .into_iter()
+            .filter(|m| hook_from.is_none_or(|h| m.t < h)),
+    );
+    all.extend(links);
+    all.extend(from_autoconnect(&hook, names));
     all.extend(
         crate::bluetooth::breaks(&guard)
             .into_iter()
@@ -394,6 +406,86 @@ pub fn from_kernel(lines: &[(i64, String)], names: &[(String, String)]) -> Vec<M
     out
 }
 
+/// What fili-bt-log wrote when a Bluetooth link came or went ("… fili-bt: connected F3:1C:… MX Master",
+/// "… fili-bt: disconnected F3:1C:… MX Master"): a device that is back is one moment, "lost for 25 s"; one that
+/// is not back yet, another; one that only connected, a plain connection
+pub fn from_btlog(lines: &[(i64, String)], names: &[(String, String)]) -> Vec<Moment> {
+    let mut out = Vec::new();
+    // address → when it was lost, and its name
+    let mut lost: Vec<(String, i64, String)> = Vec::new();
+    for (t, l) in lines.iter().filter(|(_, l)| l.contains("daemon.info:")) {
+        let Some(i) = l.find(" fili-bt: ") else { continue };
+        let mut w = l[i + 10..].trim().splitn(3, ' ');
+        let (Some(what), Some(addr)) = (w.next(), w.next()) else { continue };
+        let name = w.next().map(str::trim).filter(|n| !n.is_empty()).map(String::from).unwrap_or_else(|| name_of(addr, names));
+        match what {
+            "disconnected" => {
+                lost.retain(|(a, _, _)| a != addr);
+                lost.push((addr.to_string(), *t, name));
+            }
+            "connected" => match lost.iter().position(|(a, _, _)| a == addr) {
+                Some(k) => {
+                    let (_, t0, _) = lost.remove(k);
+                    out.push(moment(t0, "lost", msg("%1 disconnected for %2"), vec![name, duration(t - t0)]));
+                }
+                None => out.push(moment(*t, "connect", msg("%1 connected"), vec![name])),
+            },
+            _ => {}
+        }
+    }
+    for (_, t0, name) in lost {
+        out.push(moment(t0, "lost", msg("%1 disconnected"), vec![name]));
+    }
+    out
+}
+
+/// What fili-bt-autoconnect wrote when it called the paired devices back after a wake-up or a login ("… try 2:
+/// F3:1C:… connected", "… try 1: F3:1C:… failed", "… giving up after 6 tries"): a device that came back at the first
+/// try is not worth a line (its connection is one already); one that took several tries, or never came back, is
+pub fn from_autoconnect(lines: &[(i64, String)], names: &[(String, String)]) -> Vec<Moment> {
+    let mut out = Vec::new();
+    // address → (first failure, failures so far)
+    let mut failing: Vec<(String, i64, u32)> = Vec::new();
+    let mut flush = |failing: &mut Vec<(String, i64, u32)>, out: &mut Vec<Moment>| {
+        for (a, t0, n) in failing.drain(..) {
+            out.push(moment(
+                t0,
+                "break",
+                msg("%1 did not come back (%2 failed tries to reconnect it)"),
+                vec![name_of(&a, names), n.to_string()],
+            ));
+        }
+    };
+    for (t, l) in lines.iter().filter(|(_, l)| l.contains("daemon.info:")) {
+        let Some(i) = l.find(" fili-bt-autoconnect: ") else { continue };
+        let rest = l[i + 22..].trim();
+        if rest.starts_with("start") || rest.starts_with("giving up") || rest.starts_with("adapter never") {
+            flush(&mut failing, &mut out);
+        } else if let Some(r) = rest.strip_prefix("try ")
+            && let Some((_, r)) = r.split_once(": ")
+            && let Some((addr, outcome)) = r.rsplit_once(' ')
+        {
+            let k = failing.iter().position(|(a, _, _)| a == addr);
+            match (outcome, k) {
+                ("failed", Some(k)) => failing[k].2 += 1,
+                ("failed", None) => failing.push((addr.to_string(), *t, 1)),
+                ("connected", Some(k)) => {
+                    let (a, t0, n) = failing.remove(k);
+                    out.push(moment(
+                        t0,
+                        "lost",
+                        msg("%1 came back after %2 failed tries"),
+                        vec![name_of(&a, names), n.to_string()],
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
+    flush(&mut failing, &mut out);
+    out
+}
+
 /// Newest first, the window kept, at most `MAX`
 pub fn merge(mut all: Vec<Moment>, since: i64) -> Vec<Moment> {
     all.retain(|m| m.t >= since);
@@ -503,6 +595,11 @@ fn wakes(now: i64) -> Vec<Moment> {
         .unwrap_or_default();
     *cache = Some((now, w.clone()));
     w
+}
+
+/// When the computer last woke up from sleep, within the days the history looks back
+pub fn last_wake(now: i64) -> Option<i64> {
+    wakes(now).into_iter().map(|m| m.t).max()
 }
 
 /// Whether Sismographe is there to open on the same days
@@ -658,6 +755,29 @@ mod tests {
         let names = vec![("F3".to_string(), "MX Master".to_string())];
         let m: Vec<String> = from_kernel(&k[1..2], &names).into_iter().map(|m| m.text).collect();
         assert_eq!(m, vec!["MX Master connected"]);
+        let log = vec![
+            at(10, "daemon.info: Dec 15 08:00:10 fili-bt: disconnected F3:1C MX Master"),
+            at(35, "daemon.info: Dec 15 08:00:35 fili-bt: connected F3:1C MX Master"),
+            at(40, "daemon.info: Dec 15 08:00:40 fili-bt: connected 10:94 Magic Keyboard"),
+            at(900, "daemon.info: Dec 15 08:15:00 fili-bt: disconnected F3:1C MX Master"),
+        ];
+        let m: Vec<String> = from_btlog(&log, &names).into_iter().map(|m| m.text).collect();
+        assert_eq!(m, vec!["MX Master disconnected for 25 s", "Magic Keyboard connected", "MX Master disconnected"]);
+        let ac = vec![
+            at(1, "daemon.info: Dec 15 start fili-bt-autoconnect: start (user root)"),
+            at(2, "daemon.info: Dec 15 x fili-bt-autoconnect: try 1: F3:1C failed"),
+            at(20, "daemon.info: Dec 15 x fili-bt-autoconnect: try 2: F3:1C failed"),
+            at(40, "daemon.info: Dec 15 x fili-bt-autoconnect: try 3: F3:1C connected"),
+            at(41, "daemon.info: Dec 15 x fili-bt-autoconnect: try 1: 10:94 connected"),
+            at(60, "daemon.info: Dec 15 x fili-bt-autoconnect: try 1: 94:DB failed"),
+            at(90, "daemon.info: Dec 15 x fili-bt-autoconnect: giving up after 6 tries"),
+        ];
+        let names = vec![("F3:1C".to_string(), "MX Master".to_string())];
+        let m: Vec<String> = from_autoconnect(&ac, &names).into_iter().map(|m| m.text).collect();
+        assert_eq!(
+            m,
+            vec!["MX Master came back after 2 failed tries", "94:DB did not come back (1 failed tries to reconnect it)"]
+        );
         assert_eq!(domain_of("bt-connect"), "bluetooth");
         assert_eq!(domain_of("restart-iwd"), "wifi");
         assert_eq!(domain_of("set-profile"), "sound");
