@@ -12,7 +12,7 @@
 // fili-doctor log                                the actions run, with how to undo them
 // fili-doctor recent [DOMAIN] [--json]           what happened in the last 7 days (restarts, drops, wake-ups, changes)
 use fili_doctor::model::{Report, State};
-use fili_doctor::{actions, bluetooth, history, sound, wifi};
+use fili_doctor::{actions, bluetooth, history, power, sound, wifi};
 use std::os::unix::process::CommandExt;
 use std::{env, fs, process};
 
@@ -23,9 +23,10 @@ const USAGE: &str = "usage: fili-doctor [--domain sound] [--no-header] [--no-foo
        fili-doctor fix FINDING [--yes]          run the action of a finding
        fili-doctor set-default NAME | unmute NAME | move-stream STREAM-ID SINK | restart-sound | stop-process PID...
                    | set-profile DEVICE-ID INDEX | forget-output OLD KEEP | remove-output NAME | undo
+                   | power-limit MICROWATTS | quit-process PID | restart-fans SERVICE
        fili-doctor log                          the actions run, and how to undo them
        fili-doctor recent [DOMAIN] [--json]     the last 7 days: restarts, drops, connections, wake-ups, changes
-domains: sound (default), wifi, bluetooth";
+domains: sound (default), wifi, bluetooth, power";
 
 fn main() {
     // `fili-doctor check | head` ends quietly
@@ -51,10 +52,10 @@ fn main() {
             0
         }
         Some(v) if actions::VERBS.contains(&v) => {
-            if !allowed(v, &rest) {
+            let a: Vec<String> = rest.iter().filter(|a| *a != "--yes").cloned().collect();
+            if !allowed(v, &rest, &a) {
                 process::exit(2);
             }
-            let a: Vec<String> = rest.into_iter().filter(|a| a != "--yes").collect();
             act(v, &a)
         }
         Some("-h" | "--help" | "help") => {
@@ -85,6 +86,7 @@ fn domain(args: &[String]) -> Result<(&'static str, bool), i32> {
         None | Some("sound") => Ok(("sound", json)),
         Some("wifi") => Ok(("wifi", json)),
         Some("bluetooth" | "bt") => Ok(("bluetooth", json)),
+        Some("power" | "heat") => Ok(("power", json)),
         Some(d) => {
             eprintln!("fili-doctor: unknown domain {d}\n{USAGE}");
             Err(2)
@@ -97,6 +99,7 @@ fn report(domain: &str) -> Result<Report, i32> {
     match domain {
         "wifi" => Ok(wifi::check(true)),
         "bluetooth" => Ok(bluetooth::check()),
+        "power" => Ok(power::check()),
         _ => sound::check().map_err(|e| {
             eprintln!("fili-doctor: {e}");
             2
@@ -157,6 +160,7 @@ fn recent(args: &[String]) -> i32 {
     let m = match domain {
         "wifi" => history::recent_wifi(now),
         "bluetooth" => history::recent_bluetooth(now, &fili_doctor::bluetooth::check_named().1),
+        "power" => history::recent_power(now),
         _ => {
             let names = fili_doctor::pw::Graph::read().map(|g| history::names(&g)).unwrap_or_default();
             history::recent(now, &names)
@@ -226,15 +230,15 @@ fn fix(args: &[String]) -> i32 {
             return 1;
         }
     };
-    if !allowed(&a.verb, args) {
+    if !allowed(&a.verb, args, &a.args) {
         return 2;
     }
     act(&a.verb, &a.args)
 }
 
 /// A root action runs only with --yes, after saying what it runs
-fn allowed(verb: &str, args: &[String]) -> bool {
-    match actions::root_command(verb) {
+fn allowed(verb: &str, args: &[String], cmd_args: &[String]) -> bool {
+    match actions::root_command(verb, cmd_args) {
         Some(cmd) if !args.iter().any(|a| a == "--yes") => {
             eprintln!("fili-doctor: {verb} runs `{cmd}` as root: add --yes to run it");
             false

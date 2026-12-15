@@ -108,6 +108,7 @@ pub mod qobject {
         // The same for the Wi-Fi
         #[qproperty(QString, wifi, READ, NOTIFY = changed)]
         #[qproperty(QString, bluetooth, READ, NOTIFY = changed)]
+        #[qproperty(QString, power, READ, NOTIFY = changed)]
         // The actions log, newest first ([{time, what, said, undo}]), and what "Undo" would undo now ("" when nothing)
         #[qproperty(QString, history, READ, NOTIFY = history_changed)]
         #[qproperty(QString, undoable, READ, NOTIFY = history_changed)]
@@ -435,6 +436,7 @@ pub struct DoctorRust {
     report: QString,
     wifi: QString,
     bluetooth: QString,
+    power: QString,
     history: QString,
     undoable: QString,
     recent: QString,
@@ -456,6 +458,7 @@ impl Default for DoctorRust {
             report: QString::from("null"),
             wifi: QString::from("null"),
             bluetooth: QString::from("null"),
+            power: QString::from("null"),
             history: QString::from("[]"),
             undoable: QString::default(),
             recent: QString::from("null"),
@@ -479,7 +482,7 @@ impl Drop for DoctorRust {
     }
 }
 
-/// The "Recently" bands: `moments` for the sound, `wifi` and `bluetooth`; `bt_names`: device address → name
+/// The "Recently" bands: `moments` for the sound, `wifi`, `bluetooth` and `power`; `bt_names`: device address → name
 fn recent_json(names: &[(String, String)], bt_names: &[(String, String)]) -> String {
     let now = fili_doctor::stack::now();
     serde_json::json!({
@@ -488,6 +491,7 @@ fn recent_json(names: &[(String, String)], bt_names: &[(String, String)]) -> Str
         "moments": fili_doctor::history::recent(now, names),
         "wifi": fili_doctor::history::recent_wifi(now),
         "bluetooth": fili_doctor::history::recent_bluetooth(now, bt_names),
+        "power": fili_doctor::history::recent_power(now),
     })
     .to_string()
 }
@@ -539,6 +543,11 @@ impl qobject::Doctor {
                     serde_json::to_string(&r).unwrap_or_else(|_| "null".into())
                 }
             };
+            // FILI_DOCTOR_POWER=FILE: the same for the power and heat
+            let power = match std::env::var_os("FILI_DOCTOR_POWER").and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => t,
+                None => serde_json::to_string(&fili_doctor::power::check()).unwrap_or_else(|_| "null".into()),
+            };
             let (history, undoable) = history_json();
             let recent = recent_json(&names, &bt_names);
             let _ = qt.queue(move |mut d| {
@@ -547,6 +556,7 @@ impl qobject::Doctor {
                     r.report = QString::from(&text);
                     r.wifi = QString::from(&wifi);
                     r.bluetooth = QString::from(&bluetooth);
+                    r.power = QString::from(&power);
                     r.checked = fili_doctor::stack::now();
                     r.checking = false;
                 }

@@ -65,9 +65,14 @@
      "keys": "Ctrl+3"
     },
     {
+     "label": "Power & Heat",
+     "exec": "fili-doctor ctl --pid %pid action power",
+     "keys": "Ctrl+4"
+    },
+    {
      "label": "Actions",
      "exec": "fili-doctor ctl --pid %pid action actions",
-     "keys": "Ctrl+4"
+     "keys": "Ctrl+7"
     },
     {
      "sep": true

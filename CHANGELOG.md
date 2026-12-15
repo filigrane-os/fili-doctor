@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Power & heat as a diagram (Power source → Limits → Processor → Heat → Cooling) from /sys: the charger and the
+  battery (charge, health, cycles), the power limit against what the processor is made for, the energy preference, the
+  processor's speed and load, the program that keeps it busy, its temperature and the disk's, the fans and the service
+  that drives them. Findings: the processor slowing itself down to cool, too hot, a power limit above the chip, a busy
+  program while hot, fans stopped or at their slowest while warm, a battery that runs down on the charger, does not
+  charge, is low or worn, sleep that failed. Repairs: set the power limit (root, confirmed), quit the busy program,
+  restart the fan service (root, confirmed). "Recently": the times the processor slowed down (Sismographe), sleep that
+  failed (the kernel), wake-ups and changes. Shortcut Ctrl+4; Actions moves to Ctrl+7.
+- Card titles and the words under them are translated in the window piece by piece.
+
 ## 0.3.0
 
 - "Recently" on the Wi-Fi and Bluetooth pages too: the drops of the Wi-Fi with their reason and how long they lasted, the

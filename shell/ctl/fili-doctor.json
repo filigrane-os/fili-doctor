@@ -43,13 +43,18 @@
       "keys": "Ctrl+3"
     },
     {
+      "name": "power",
+      "label": "Power & Heat",
+      "keys": "Ctrl+4"
+    },
+    {
       "name": "test",
       "label": "Test the Connection"
     },
     {
       "name": "actions",
       "label": "Actions",
-      "keys": "Ctrl+4"
+      "keys": "Ctrl+7"
     },
     {
       "name": "refresh",

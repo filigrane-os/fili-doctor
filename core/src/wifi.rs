@@ -9,7 +9,7 @@
 //!
 //! `diagnose` is a pure function of `Net`: the tests build broken states by hand.
 use crate::dbus;
-use crate::model::{Action, Column, Diagram, Finding, Node, Report, Service, State};
+use crate::model::{Action, Column, Diagram, Finding, Node, Report, Service, State, part};
 use crate::sound::{act, blocked, edge, finding, msg, node};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -721,14 +721,12 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     // "BCM4364 802.11ac Wireless Network Adapter": the model alone
     let model =
         n.card.as_ref().map(|c| c.model.split(" 802.11").next().unwrap_or("").trim().to_string()).filter(|m| !m.is_empty());
-    let mut sub: Vec<String> = Vec::new();
-    match st.tx_kbit.filter(|_| connected) {
-        Some(k) => sub.push(crate::model::fill(msg("%1 Mbit/s"), &[(k / 1000).to_string()])),
-        None if !n.driver.is_empty() => sub.push(n.driver.clone()),
-        None => {}
-    }
     let mut card =
-        node(id("card"), "card", model.unwrap_or_else(|| msg("Wi-Fi card").into()), sub.join(" · "), State::Ok, "", "cpu");
+        node(id("card"), "card", model.unwrap_or_else(|| msg("Wi-Fi card").into()), String::new(), State::Ok, "", "cpu");
+    match st.tx_kbit.filter(|_| connected) {
+        Some(k) => card.sub(vec![part(msg("%1 Mbit/s"), &[(k / 1000).to_string()])]),
+        None => card.sub(vec![part("%1", std::slice::from_ref(&n.driver))]),
+    }
     if let Some(c) = &n.card {
         card.details =
             vec![("Adapter".into(), c.name.clone()), ("Model".into(), c.model.clone()), ("Vendor".into(), c.vendor.clone())];
@@ -798,15 +796,16 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         Some(a) => (
             format!("{}/{}", a.ip, a.prefix),
             match a.valid {
-                Some(v) if a.dynamic => crate::model::fill(msg("lease: %1 left"), &[span(v)]),
-                _ if !a.dynamic => msg("set by hand").to_string(),
-                _ => String::new(),
+                Some(v) if a.dynamic => part(msg("lease: %1 left"), &[span(v)]),
+                _ if !a.dynamic => part(msg("set by hand"), &[]),
+                _ => part("", &[]),
             },
         ),
-        None => (msg("No address").to_string(), String::new()),
+        None => (msg("No address").to_string(), part("", &[])),
     };
     let mut address =
-        node(id("address"), "address", title, sub, if addr.is_some() { State::Ok } else { State::Idle }, "", "network");
+        node(id("address"), "address", title, String::new(), if addr.is_some() { State::Ok } else { State::Idle }, "", "network");
+    address.sub(vec![sub]);
     address.details = n.addresses.iter().map(|a| ("IPv4".to_string(), format!("{}/{}", a.ip, a.prefix))).collect();
     address.details.extend(n.ipv6.iter().map(|a| ("IPv6".to_string(), a.clone())));
     nodes.push(address);
@@ -816,17 +815,20 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         (Some(g), _) => {
             let sub = match &n.probe {
                 Some(p) => match p.gateway_ms {
-                    Some(ms) => crate::model::fill(msg("answers in %1 ms"), &[format!("{ms:.0}")]),
-                    None => msg("no answer").to_string(),
+                    Some(ms) => part(msg("answers in %1 ms"), &[format!("{ms:.0}")]),
+                    None => part(msg("no answer"), &[]),
                 },
-                None => msg("not tested").to_string(),
+                None => part(msg("not tested"), &[]),
             };
             (g.clone(), sub, State::Ok)
         }
-        (None, Some(other)) => (msg("Through another connection").to_string(), other.clone(), State::Idle),
-        (None, None) => (msg("No gateway").to_string(), String::new(), State::Idle),
+        (None, Some(other)) => {
+            (msg("Through another connection").to_string(), part("%1", std::slice::from_ref(other)), State::Idle)
+        }
+        (None, None) => (msg("No gateway").to_string(), part("", &[]), State::Idle),
     };
-    let mut gateway = node(id("gateway"), "gateway", title, sub, state, "", "router");
+    let mut gateway = node(id("gateway"), "gateway", title, String::new(), state, "", "router");
+    gateway.sub(vec![sub]);
     if let Some(g) = &n.gateway {
         gateway.details = vec![("Default route".into(), g.clone())];
     }
@@ -853,12 +855,13 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     // The Internet: a connection opened to PROBE_NAME
     let (sub, state) = match &n.probe {
         Some(p) if p.names => match p.internet_ms {
-            Some(ms) => (crate::model::fill(msg("answers in %1 ms"), &[format!("{ms:.0}")]), State::Ok),
-            None => (msg("no answer").to_string(), State::Ok),
+            Some(ms) => (part(msg("answers in %1 ms"), &[format!("{ms:.0}")]), State::Ok),
+            None => (part(msg("no answer"), &[]), State::Ok),
         },
-        _ => (msg("not tested").to_string(), State::Idle),
+        _ => (part(msg("not tested"), &[]), State::Idle),
     };
-    let mut internet = node(id("internet"), "internet", msg("Internet").to_string(), sub, state, "", "globe");
+    let mut internet = node(id("internet"), "internet", msg("Internet").to_string(), String::new(), state, "", "globe");
+    internet.sub(vec![sub]);
     internet.details = vec![("Tested with".into(), format!("{PROBE_NAME}:443"))];
     nodes.push(internet);
 

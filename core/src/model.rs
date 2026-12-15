@@ -29,8 +29,15 @@ pub struct Node {
     pub column: String,
     /// Plain words: "MacBook Pro speakers", "Google Chrome"
     pub title: String,
+    /// The title as a template and its arguments ("Fan %1", ["2"]) when it is made of words to translate; None: a
+    /// name, or one fixed word the window translates whole
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_part: Option<Part>,
     /// One line under the title: "default output", "Bluetooth, music quality"
     pub subtitle: String,
+    /// The same in parts joined with " · ", each a template and its arguments, for the translation in the window
+    /// (empty: `subtitle` is one fixed sentence)
+    pub sub_parts: Vec<Part>,
     pub state: State,
     /// The state in one word when it is not plain "ok": "muted", "stuck", "no destination"
     pub word: String,
@@ -41,6 +48,31 @@ pub struct Node {
     /// What can be done to it: first the repairs of its findings, then what it offers (button under the card, right
     /// click, detail panel)
     pub actions: Vec<Action>,
+}
+
+/// A piece of a subtitle: "%1 % busy" and its arguments; a template without %1 is a word to translate or a name
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Part {
+    pub template: String,
+    pub args: Vec<String>,
+}
+
+pub fn part(template: &str, args: &[String]) -> Part {
+    Part { template: template.into(), args: args.to_vec() }
+}
+
+impl Node {
+    /// A title of words with arguments, translated in the window
+    pub fn titled(&mut self, p: Part) {
+        self.title = fill(&p.template, &p.args);
+        self.title_part = Some(p);
+    }
+    /// The subtitle from its parts
+    pub fn sub(&mut self, parts: Vec<Part>) {
+        self.subtitle =
+            parts.iter().map(|p| fill(&p.template, &p.args)).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ");
+        self.sub_parts = parts.into_iter().filter(|p| !p.template.is_empty()).collect();
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

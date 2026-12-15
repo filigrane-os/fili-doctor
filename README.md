@@ -25,19 +25,22 @@ The Wi-Fi page reads right to left: Internet, Name resolution, Gateway, Address,
 first broken box is the cause and the boxes to its left only wait. Its tests that send something (one ping of the gateway,
 one name looked up, one connection opened to it) run when the page opens and on "Test the Connection". The Bluetooth page:
 the sound of a headset (profile, codec, what plays; "plays when connected" when it is not), the devices (kind, battery,
-profiles), the controller (how many are connected).
+profiles), the controller (how many are connected). The Power & heat page: the charger and the battery, the power limit
+against what the processor is made for, the energy preference, the processor (speed, load, the program that keeps it
+busy), its temperature and the disk's, the fans (speed, share of their range) and the service that drives them.
 
 Under each diagram, "Recently" tells the last 7 days: the restarts of the sound guard, the drops of the Wi-Fi and the
 networks joined (iwd's log), the devices that connected and the Bluetooth sound that started or broke off (bluetoothd's
-and the kernel's logs, the sound guard), the wake-ups after sleep (Sismographe) and the changes made by Synoptique.
+and the kernel's logs, the sound guard), the times the processor slowed itself down to cool (Sismographe) and the sleep
+that failed (the kernel), the wake-ups after sleep (Sismographe) and the changes made by Synoptique.
 
 Opening the window changes nothing. While it is open, it follows the sound graph (`pw-dump --monitor`), without polling;
-the Wi-Fi and Bluetooth pages look again every 5 seconds while the window is in front.
+the Wi-Fi, Bluetooth and Power & heat pages look again every 5 seconds while the window is in front.
 An action that interrupts something (restarting the sound, stopping a process) says so and waits for a confirmation. The
 page Actions lists every change made, from the window, Lia or the command line; a change of the default output can be
 undone.
 
-Arguments: `--page sound|wifi|bluetooth|actions`, `--node ID`, `--menu ID` (what that card can do), `--no-header`, `--no-footer`.
+Arguments: `--page sound|wifi|bluetooth|power|actions`, `--node ID`, `--menu ID` (what that card can do), `--no-header`, `--no-footer`.
 
 ## Command line
 
@@ -51,9 +54,11 @@ Arguments: `--page sound|wifi|bluetooth|actions`, `--node ID`, `--menu ID` (what
 
 The actions themselves (`set-default`, `unmute`, `move-stream`, `restart-sound`, `stop-process`, `set-profile`,
 `forget-output`, `remove-output`; `wifi-connect`, `wifi-reconnect`, `wifi-power`, `wifi-power-save`, `unblock-wifi`,
-`restart-iwd`; `bt-connect`, `bt-disconnect`, `bt-reconnect`, `bt-power`, `unblock-bluetooth`, `restart-bluetoothd`)
-are commands too: `fili-doctor help` lists them. DOMAIN is `sound` (the default), `wifi` or `bluetooth`. The actions that
-run as root (`restart-iwd`, `restart-bluetoothd`: `sudo sv restart`) need `--yes` and say the command they run. Every action is written to
+`restart-iwd`; `bt-connect`, `bt-disconnect`, `bt-reconnect`, `bt-power`, `unblock-bluetooth`, `restart-bluetoothd`;
+`power-limit`, `quit-process`, `restart-fans`) are commands too: `fili-doctor help` lists them. DOMAIN is `sound` (the
+default), `wifi`, `bluetooth` or `power`. The actions that run as root (`restart-iwd`, `restart-bluetoothd`,
+`restart-fans`: `sudo sv restart`; `power-limit`: `sudo tee` on the RAPL limit, until the next start) need `--yes` and
+say the command they run. `quit-process` closes only a program of this user. Every action is written to
 `~/.local/state/filigrane/fili-doctor/actions.log`.
 
 ## What it finds
@@ -71,6 +76,11 @@ headset plays.
 Bluetooth: bluetoothd stopped, the radio blocked or switched off, no controller, the Bluetooth off, a headset connected
 that the sound does not see, Bluetooth sound that broke off in the last hour (from the log of the sound guard), a low
 battery.
+
+Power & heat: the processor slowing itself down to cool, a processor close to the temperature where it stops itself or
+hot, a power limit above what the processor is made for (the firmware of some Macs sets 100 W on a 28 W chip), a program
+that keeps the processor busy while it is hot, the program that drives the fans stopped, fans at their slowest while the
+processor is warm, a battery that runs down on the charger or does not charge, a low or worn battery, sleep that failed.
 
 ## Build
 

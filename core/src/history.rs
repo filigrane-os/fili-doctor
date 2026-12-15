@@ -111,6 +111,108 @@ pub fn recent_bluetooth(now: i64, names: &[(String, String)]) -> Vec<Moment> {
     merge(all, since)
 }
 
+/// The moments of power and heat in the last `DAYS` days, newest first: the processor slowed down (Sismographe), sleep
+/// that failed (the kernel), the wake-ups and the changes made by Synoptique
+pub fn recent_power(now: i64) -> Vec<Moment> {
+    let since = now - DAYS * 86400;
+    let actions = fs::read_to_string(stack::state_dir().join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
+    let mut all = from_sleep(&crate::syslog::lines("kernel", "PM: ", since, now));
+    all.extend(throttles(now));
+    all.extend(from_actions(&actions, now, "power"));
+    all.extend(wakes(now));
+    merge(all, since)
+}
+
+/// "PM: Some devices failed to suspend, or early wake event detected", "PM: Device X failed to suspend async: error -16"
+pub fn from_sleep(lines: &[(i64, String)]) -> Vec<Moment> {
+    let mut out: Vec<Moment> = Vec::new();
+    for (t, l) in lines {
+        if !l.contains("failed to suspend") {
+            continue;
+        }
+        // One moment per failed sleep: its lines come within a few seconds
+        if out.last().is_some_and(|m| (t - m.t).abs() < 30) {
+            continue;
+        }
+        let dev = l.split("Device ").nth(1).and_then(|r| r.split(" failed").next()).filter(|d| !d.is_empty());
+        out.push(match dev {
+            Some(d) => moment(*t, "sleep-failed", msg("Sleep failed: %1 would not sleep"), vec![d.to_string()]),
+            None => moment(*t, "sleep-failed", msg("Sleep failed"), vec![]),
+        });
+    }
+    out
+}
+
+/// The times the processor slowed itself down: Sismographe's "throttle" series (% of the time, every 5 minutes) cut
+/// into episodes, with the hottest temperature of each from its "temp" series
+pub fn episodes(throttle: &[(i64, f64)], temp: &[(i64, f64)], step: i64) -> Vec<Moment> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < throttle.len() {
+        if throttle[i].1 < 1.0 {
+            i += 1;
+            continue;
+        }
+        let start = throttle[i].0;
+        let mut end = start;
+        let mut most: f64 = 0.0;
+        while i < throttle.len() && throttle[i].1 >= 1.0 {
+            end = throttle[i].0;
+            most = most.max(throttle[i].1);
+            i += 1;
+        }
+        let hottest = temp.iter().filter(|(t, _)| *t >= start && *t <= end).map(|(_, v)| *v).fold(f64::NAN, f64::max);
+        let span = duration(end - start + step);
+        out.push(if hottest.is_nan() {
+            moment(
+                start,
+                "throttle",
+                msg("The processor slowed itself down for %1 (up to %2 % of the time)"),
+                vec![span, format!("{most:.0}")],
+            )
+        } else {
+            moment(
+                start,
+                "throttle",
+                msg("The processor slowed itself down for %1 (up to %2 % of the time, %3 °C)"),
+                vec![span, format!("{most:.0}"), format!("{hottest:.0}")],
+            )
+        });
+    }
+    out
+}
+
+fn series(metric: &str) -> (Vec<(i64, f64)>, i64) {
+    let out = Command::new("fili-stats")
+        .args(["series", "machine", metric, "--since", &format!("{DAYS}d"), "--step", "5m"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success());
+    let v: serde_json::Value = out.and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or_default();
+    let points = v["points"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|p| Some((p[0].as_i64()?, p[1].as_f64()?))).collect())
+        .unwrap_or_default();
+    (points, v["step"].as_i64().unwrap_or(300))
+}
+
+static THROTTLES: Mutex<Option<(i64, Vec<Moment>)>> = Mutex::new(None);
+
+fn throttles(now: i64) -> Vec<Moment> {
+    let mut cache = THROTTLES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, w)) = cache.as_ref()
+        && now - at < 600
+    {
+        return w.clone();
+    }
+    let (throttle, step) = series("throttle");
+    let w = if throttle.iter().any(|(_, v)| *v >= 1.0) { episodes(&throttle, &series("temp").0, step) } else { Vec::new() };
+    *cache = Some((now, w.clone()));
+    w
+}
+
 fn name_of(address: &str, names: &[(String, String)]) -> String {
     names.iter().find(|(a, _)| a.eq_ignore_ascii_case(address)).map(|(_, n)| n.clone()).unwrap_or_else(|| address.into())
 }
@@ -120,6 +222,7 @@ pub fn domain_of(verb: &str) -> &'static str {
     match verb {
         v if v.starts_with("wifi-") || v == "restart-iwd" || v == "unblock-wifi" => "wifi",
         v if v.starts_with("bt-") || v == "restart-bluetoothd" || v == "unblock-bluetooth" => "bluetooth",
+        "power-limit" | "quit-process" | "restart-fans" => "power",
         _ => "sound",
     }
 }
@@ -332,6 +435,32 @@ pub fn sismographe() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn throttle_series_cut_into_episodes() {
+        let th = [(0, 0.0), (300, 12.0), (600, 40.0), (900, 0.0), (1200, 3.0)];
+        let temp = [(300, 88.0), (600, 99.4), (1200, 80.0)];
+        let e = episodes(&th, &temp, 300);
+        assert_eq!(e.len(), 2);
+        assert_eq!(e[0].text, "The processor slowed itself down for 10 min (up to 40 % of the time, 99 °C)");
+        assert_eq!(e[1].t, 1200);
+        assert!(episodes(&th, &[], 300)[1].text.ends_with("(up to 3 % of the time)"));
+    }
+
+    #[test]
+    fn failed_sleeps_once_each_with_the_device() {
+        let l = vec![
+            (100, "kern.err: [1.0] PM: Device 0000:00:14.0 failed to suspend async: error -16".to_string()),
+            (101, "kern.err: [1.1] PM: Some devices failed to suspend, or early wake event detected".to_string()),
+            (900, "kern.err: [9.0] PM: Some devices failed to suspend, or early wake event detected".to_string()),
+            (950, "kern.info: [9.5] PM: suspend exit".to_string()),
+        ];
+        let m = from_sleep(&l);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].text, "Sleep failed: 0000:00:14.0 would not sleep");
+        assert_eq!(m[1].text, "Sleep failed");
+        assert_eq!(domain_of("quit-process"), "power");
+    }
 
     #[test]
     fn the_guard_log_gives_its_restarts_and_nothing_of_the_session_end() {

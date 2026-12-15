@@ -41,7 +41,7 @@ Rectangle {
                 width: parent.width - closer.width
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: panel.node ? panel.node.title : ""
+                text: panel.win.title(panel.node)
                 font.family: FiliTheme.font
                 font.pixelSize: FiliTheme.sizeTitle
                 font.weight: FiliTheme.weightAccent
@@ -52,7 +52,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 visible: text !== ""
-                text: !panel.node ? "" : [panel.node.word ? Fili.tr(panel.node.word) : panel.node.state === "idle" ? Fili.tr("Not in use") : Fili.tr("Works"), panel.node.subtitle ? Fili.tr(panel.node.subtitle) : ""].filter(t => t !== "").join(" · ")
+                text: !panel.node ? "" : [panel.node.word ? Fili.tr(panel.node.word) : panel.node.state === "idle" ? Fili.tr("Not in use") : Fili.tr("Works"), panel.win.subtitle(panel.node)].filter(t => t !== "").join(" · ")
                 font.family: FiliTheme.font
                 font.pixelSize: FiliTheme.size
                 font.weight: FiliTheme.weightAccent

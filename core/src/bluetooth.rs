@@ -6,7 +6,7 @@
 //!
 //! `diagnose` is a pure function of `Bt`: the tests build broken states by hand.
 use crate::dbus;
-use crate::model::{Action, Column, Diagram, Finding, Node, Report, Service, State};
+use crate::model::{Action, Column, Diagram, Finding, Node, Report, Service, State, part};
 use crate::pw::Graph;
 use crate::sound::{act, app_title, blocked, edge, finding, msg, node};
 use crate::wifi::{Radio, pid_of, radio};
@@ -431,13 +431,11 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
         None => (msg("No controller").to_string(), String::new(), State::Idle),
     };
     let paired = b.devices.iter().filter(|d| d.paired || d.connected).count();
-    let sub = if state == State::Ok && paired > 0 {
-        let on = b.devices.iter().filter(|d| d.connected).count();
-        crate::model::fill(msg("%1 of %2 connected"), &[on.to_string(), paired.to_string()])
-    } else {
-        sub
-    };
     let mut ctl = node(id("controller"), "controller", title, sub, state, "", "bluetooth");
+    if state == State::Ok && paired > 0 {
+        let on = b.devices.iter().filter(|d| d.connected).count();
+        ctl.sub(vec![part(msg("%1 of %2 connected"), &[on.to_string(), paired.to_string()])]);
+    }
     if let Some(c) = &b.controller {
         ctl.details = vec![
             ("Address".into(), c.address.clone()),
@@ -463,17 +461,18 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
     // The devices, and the sound of the headsets
     let ready = b.controller.as_ref().is_some_and(|c| c.powered) && b.bluetoothd;
     for d in shown(b) {
-        let mut sub: Vec<String> = Vec::new();
+        let mut sub = Vec::new();
         if !d.connected {
-            sub.push(msg("not connected").into());
+            sub.push(part(msg("not connected"), &[]));
         } else if !kind_of(d).is_empty() {
-            sub.push(kind_of(d).into());
+            sub.push(part(kind_of(d), &[]));
         }
         if let Some(p) = d.battery {
-            sub.push(format!("{p}%"));
+            sub.push(part("%1%", &[p.to_string()]));
         }
         let state = if d.connected && ready { State::Ok } else { State::Idle };
-        let mut n = node(dev_id(d), "devices", name_of(d), sub.join(" · "), state, "", icon_of(d));
+        let mut n = node(dev_id(d), "devices", name_of(d), String::new(), state, "", icon_of(d));
+        n.sub(sub);
         n.details = vec![
             ("Address".into(), d.address.clone()),
             ("Kind".into(), d.icon.clone()),
@@ -491,25 +490,26 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
 
         let audio = b.audio.as_ref().and_then(|v| v.iter().find(|a| a.address.eq_ignore_ascii_case(&d.address)));
         if let (true, Some(a)) = (d.connected, audio) {
-            let mut sub: Vec<String> = Vec::new();
+            let mut sub = Vec::new();
             if !a.codec.is_empty() {
-                sub.push(a.codec.to_uppercase());
+                sub.push(part("%1", &[a.codec.to_uppercase()]));
             }
             match a.playing.len() {
                 0 => {}
-                1 => sub.push(a.playing[0].clone()),
-                k => sub.push(crate::model::fill(msg("%1 playing"), &[k.to_string()])),
+                1 => sub.push(part("%1", std::slice::from_ref(&a.playing[0]))),
+                k => sub.push(part(msg("%1 playing"), &[k.to_string()])),
             }
             let call = a.profile_name.starts_with("headset") || a.profile_name.contains("hfp") || a.profile_name.contains("hsp");
             let mut s = node(
                 sound_id(d),
                 "sound",
                 if a.profile.is_empty() { msg("Sound").to_string() } else { a.profile.clone() },
-                sub.join(" · "),
+                String::new(),
                 if a.profile_name == "off" { State::Idle } else { State::Ok },
                 if call { msg("call mode") } else { "" },
                 "speaker",
             );
+            s.sub(sub);
             s.details = vec![("Profile".into(), a.profile_name.clone()), ("Codec".into(), a.codec.clone())];
             if !a.playing.is_empty() {
                 s.details.push(("Playing".into(), a.playing.join(", ")));

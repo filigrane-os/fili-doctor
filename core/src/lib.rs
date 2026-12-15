@@ -7,6 +7,7 @@ pub mod dbus;
 pub mod history;
 pub mod model;
 pub mod monitor;
+pub mod power;
 pub mod pw;
 pub mod sound;
 pub mod stack;

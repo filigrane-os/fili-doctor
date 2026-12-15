@@ -118,6 +118,14 @@ pub const ICONS: &[&str] = &[
     "mouse",
     "pointer",
     "search",
+    // Power and heat (power.rs)
+    "plug",
+    "battery",
+    "gauge",
+    "terminal",
+    "thermometer",
+    "hard-drive",
+    "fan",
 ];
 
 pub(crate) fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {
@@ -127,6 +135,8 @@ pub(crate) fn node(id: String, column: &str, title: String, subtitle: String, st
         column: column.into(),
         title,
         subtitle,
+        sub_parts: Vec::new(),
+        title_part: None,
         state,
         word: word.into(),
         icon: icon.into(),

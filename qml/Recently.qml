@@ -83,13 +83,15 @@ Column {
         case "drop": case "join": return "wifi";
         case "connect": return "bluetooth";
         case "play": case "break": return "headphones";
+        case "throttle": return "thermometer";
+        case "sleep-failed": return "moon";
         default: return "rotate-cw";
         }
     }
     function tone(kind) {
         if (kind === "crash-loop" || kind === "break")
             return FiliTheme.danger;
-        if (kind === "restart" || kind === "drop")
+        if (kind === "restart" || kind === "drop" || kind === "throttle" || kind === "sleep-failed")
             return FiliTheme.warning;
         return FiliTheme.textSecondary;
     }
