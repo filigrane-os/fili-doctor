@@ -518,5 +518,7 @@
  "%1 disconnected for %2": "%1 déconnecté pendant %2",
  "%1 disconnected": "%1 déconnecté",
  "%1 did not come back (%2 failed tries to reconnect it)": "%1 n’est pas revenu (%2 essais de reconnexion échoués)",
- "%1 came back after %2 failed tries": "%1 est revenu après %2 essais échoués"
+ "%1 came back after %2 failed tries": "%1 est revenu après %2 essais échoués",
+ "%1 did not come back after the computer woke up (%2 ago): move it or reconnect it.": "%1 n’est pas revenu après le réveil de l’ordinateur (il y a %2) : bougez-le ou reconnectez-le.",
+ "not back": "pas revenu"
 }

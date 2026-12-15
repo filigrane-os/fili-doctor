@@ -597,6 +597,11 @@ fn wakes(now: i64) -> Vec<Moment> {
     w
 }
 
+/// When the computer last woke up from sleep, within the days the history looks back
+pub fn last_wake(now: i64) -> Option<i64> {
+    wakes(now).into_iter().map(|m| m.t).max()
+}
+
 /// Whether Sismographe is there to open on the same days
 pub fn sismographe() -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| Path::new(&d).join("fili-stats").is_file()))
