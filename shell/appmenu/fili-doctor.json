@@ -65,9 +65,24 @@
      "keys": "Ctrl+3"
     },
     {
+     "label": "Power & Heat",
+     "exec": "fili-doctor ctl --pid %pid action power",
+     "keys": "Ctrl+4"
+    },
+    {
+     "label": "Printing",
+     "exec": "fili-doctor ctl --pid %pid action printing",
+     "keys": "Ctrl+5"
+    },
+    {
+     "label": "Calls",
+     "exec": "fili-doctor ctl --pid %pid action calls",
+     "keys": "Ctrl+6"
+    },
+    {
      "label": "Actions",
      "exec": "fili-doctor ctl --pid %pid action actions",
-     "keys": "Ctrl+4"
+     "keys": "Ctrl+7"
     },
     {
      "sep": true

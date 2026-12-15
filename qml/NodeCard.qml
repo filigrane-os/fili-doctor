@@ -31,7 +31,7 @@ Rectangle {
     Keys.onSpacePressed: win.select(node.id)
     Keys.onMenuPressed: if (actions.length) win.openActions(card, FiliTheme.space3, headHeight, actions, node.id)
     Accessible.role: Accessible.Button
-    Accessible.name: node.title + (node.word ? ", " + Fili.tr(node.word) : "")
+    Accessible.name: card.win.title(node) + (node.word ? ", " + Fili.tr(node.word) : "")
     FocusRing { target: card }
 
     FiliIcon {
@@ -49,7 +49,7 @@ Rectangle {
             width: parent.width
             elide: Text.ElideRight
             textFormat: Text.PlainText
-            text: card.node.title || ""
+            text: card.win.title(card.node)
             font.family: FiliTheme.font
             font.pixelSize: FiliTheme.sizeList
             font.weight: FiliTheme.weightAccent
@@ -61,7 +61,7 @@ Rectangle {
             textFormat: Text.PlainText
             visible: text !== ""
             // The word of the state comes first: it is what the user looks for
-            text: [card.node.word ? Fili.tr(card.node.word) : "", card.node.subtitle ? Fili.tr(card.node.subtitle) : ""].filter(t => t !== "").join(" · ")
+            text: [card.node.word ? Fili.tr(card.node.word) : "", card.win.subtitle(card.node)].filter(t => t !== "").join(" · ")
             font.family: FiliTheme.font
             font.pixelSize: FiliTheme.sizeSmall
             font.weight: card.node.word ? FiliTheme.weightAccent : Font.Normal
@@ -79,7 +79,7 @@ Rectangle {
             else
                 card.win.select(card.node.id);
         }
-        onContainsMouseChanged: containsMouse ? card.win.showTip(card, card.node.title) : card.win.hideTip(card)
+        onContainsMouseChanged: containsMouse ? card.win.showTip(card, card.win.title(card.node)) : card.win.hideTip(card)
     }
 
     // ---- Its action, under a line --------------------------------------------------------------------------------------

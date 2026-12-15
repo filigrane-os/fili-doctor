@@ -111,6 +111,163 @@ pub fn recent_bluetooth(now: i64, names: &[(String, String)]) -> Vec<Moment> {
     merge(all, since)
 }
 
+/// The moments of power and heat in the last `DAYS` days, newest first: the processor slowed down (Sismographe), sleep
+/// that failed (the kernel), the wake-ups and the changes made by Synoptique
+pub fn recent_power(now: i64) -> Vec<Moment> {
+    let since = now - DAYS * 86400;
+    let actions = fs::read_to_string(stack::state_dir().join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
+    let mut all = from_sleep(&crate::syslog::lines("kernel", "PM: ", since, now));
+    all.extend(throttles(now));
+    all.extend(from_actions(&actions, now, "power"));
+    all.extend(wakes(now));
+    merge(all, since)
+}
+
+/// The changes made to the inputs (the microphones) in the last `DAYS` days, newest first: the Calls page repairs them
+/// with the sound's actions
+pub fn recent_calls(now: i64, names: &[(String, String)]) -> Vec<Moment> {
+    let actions = fs::read_to_string(stack::state_dir().join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
+    let changes = from_actions(&inputs_only(&actions), now, "sound").into_iter().map(|mut m| {
+        m.args = m.args.iter().map(|a| readable(a, names)).collect();
+        m.text = crate::model::fill(&m.template, &m.args);
+        m
+    });
+    merge(changes.collect(), now - DAYS * 86400)
+}
+
+/// The lines of the actions log about an input (a source: `_input.`, `.monitor`)
+fn inputs_only(text: &str) -> String {
+    text.lines()
+        .filter(|l| l.split('\t').nth(1).is_some_and(|c| c.contains("_input.") || c.contains(".monitor")))
+        .map(|l| format!("{l}\n"))
+        .collect()
+}
+
+/// The moments of printing in the last `DAYS` days, newest first: the jobs that printed, were canceled or failed
+/// (CUPS keeps the finished jobs) and the changes made by Synoptique
+pub fn recent_printing(now: i64) -> Vec<Moment> {
+    let since = now - DAYS * 86400;
+    let actions = fs::read_to_string(stack::state_dir().join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
+    let done = Command::new("lpstat")
+        .args(["-W", "completed", "-l", "-o"])
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let mut all = finished_jobs(&crate::printing::jobs_of(&done));
+    all.extend(from_actions(&actions, now, "printing"));
+    merge(all, since)
+}
+
+/// A finished job as a moment, by how it ended ("job-completed-successfully", "job-canceled-by-user"…)
+pub fn finished_jobs(jobs: &[crate::printing::Job]) -> Vec<Moment> {
+    jobs.iter()
+        .filter(|j| j.sent > 0)
+        .map(|j| {
+            let (id, q) = (j.id.to_string(), j.queue.clone());
+            if j.alerts.contains("canceled") {
+                moment(j.sent, "canceled", msg("Job %1 on %2 was canceled"), vec![id, q])
+            } else if j.alerts.contains("aborted") || j.alerts.contains("stopped") {
+                moment(j.sent, "failed", msg("Job %1 on %2 failed"), vec![id, q])
+            } else {
+                moment(j.sent, "printed", msg("Job %1 printed on %2"), vec![id, q])
+            }
+        })
+        .collect()
+}
+
+/// "PM: Some devices failed to suspend, or early wake event detected", "PM: Device X failed to suspend async: error -16"
+pub fn from_sleep(lines: &[(i64, String)]) -> Vec<Moment> {
+    let mut out: Vec<Moment> = Vec::new();
+    for (t, l) in lines {
+        if !l.contains("failed to suspend") {
+            continue;
+        }
+        // One moment per failed sleep: its lines come within a few seconds
+        if out.last().is_some_and(|m| (t - m.t).abs() < 30) {
+            continue;
+        }
+        let dev = l.split("Device ").nth(1).and_then(|r| r.split(" failed").next()).filter(|d| !d.is_empty());
+        out.push(match dev {
+            Some(d) => moment(*t, "sleep-failed", msg("Sleep failed: %1 would not sleep"), vec![d.to_string()]),
+            None => moment(*t, "sleep-failed", msg("Sleep failed"), vec![]),
+        });
+    }
+    out
+}
+
+/// The times the processor slowed itself down: Sismographe's "throttle" series (% of the time, every 5 minutes) cut
+/// into episodes, with the hottest temperature of each from its "temp" series
+pub fn episodes(throttle: &[(i64, f64)], temp: &[(i64, f64)], step: i64) -> Vec<Moment> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < throttle.len() {
+        if throttle[i].1 < 1.0 {
+            i += 1;
+            continue;
+        }
+        let start = throttle[i].0;
+        let mut end = start;
+        let mut most: f64 = 0.0;
+        while i < throttle.len() && throttle[i].1 >= 1.0 {
+            end = throttle[i].0;
+            most = most.max(throttle[i].1);
+            i += 1;
+        }
+        let hottest = temp.iter().filter(|(t, _)| *t >= start && *t <= end).map(|(_, v)| *v).fold(f64::NAN, f64::max);
+        let span = duration(end - start + step);
+        out.push(if hottest.is_nan() {
+            moment(
+                start,
+                "throttle",
+                msg("The processor slowed itself down for %1 (up to %2 % of the time)"),
+                vec![span, format!("{most:.0}")],
+            )
+        } else {
+            moment(
+                start,
+                "throttle",
+                msg("The processor slowed itself down for %1 (up to %2 % of the time, %3 °C)"),
+                vec![span, format!("{most:.0}"), format!("{hottest:.0}")],
+            )
+        });
+    }
+    out
+}
+
+fn series(metric: &str) -> (Vec<(i64, f64)>, i64) {
+    let out = Command::new("fili-stats")
+        .args(["series", "machine", metric, "--since", &format!("{DAYS}d"), "--step", "5m"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success());
+    let v: serde_json::Value = out.and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or_default();
+    let points = v["points"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|p| Some((p[0].as_i64()?, p[1].as_f64()?))).collect())
+        .unwrap_or_default();
+    (points, v["step"].as_i64().unwrap_or(300))
+}
+
+static THROTTLES: Mutex<Option<(i64, Vec<Moment>)>> = Mutex::new(None);
+
+fn throttles(now: i64) -> Vec<Moment> {
+    let mut cache = THROTTLES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, w)) = cache.as_ref()
+        && now - at < 600
+    {
+        return w.clone();
+    }
+    let (throttle, step) = series("throttle");
+    let w = if throttle.iter().any(|(_, v)| *v >= 1.0) { episodes(&throttle, &series("temp").0, step) } else { Vec::new() };
+    *cache = Some((now, w.clone()));
+    w
+}
+
 fn name_of(address: &str, names: &[(String, String)]) -> String {
     names.iter().find(|(a, _)| a.eq_ignore_ascii_case(address)).map(|(_, n)| n.clone()).unwrap_or_else(|| address.into())
 }
@@ -120,6 +277,8 @@ pub fn domain_of(verb: &str) -> &'static str {
     match verb {
         v if v.starts_with("wifi-") || v == "restart-iwd" || v == "unblock-wifi" => "wifi",
         v if v.starts_with("bt-") || v == "restart-bluetoothd" || v == "unblock-bluetooth" => "bluetooth",
+        "power-limit" | "quit-process" | "restart-fans" => "power",
+        v if v.starts_with("printer-") || v.starts_with("job-") || v == "restart-print-service" => "printing",
         _ => "sound",
     }
 }
@@ -272,9 +431,31 @@ pub fn from_actions(text: &str, now: i64, domain: &str) -> Vec<Moment> {
                 return None;
             }
             let said = l.split('\t').nth(2)?.trim();
-            (!said.is_empty()).then(|| moment(t, "action", msg("Synoptique changed: %1"), vec![said.to_string()]))
+            (!said.is_empty()).then(|| said_moment(t, said))
         })
         .collect()
+}
+
+/// The sentence of an action in the user's language when its shape is known ("default input: A (was B)",
+/// "A: sound on"), else the log's own words
+fn said_moment(t: i64, said: &str) -> Moment {
+    for (head, template) in [
+        ("default input: ", msg("Synoptique made %1 the default input (before: %2)")),
+        ("default output: ", msg("Synoptique made %1 the default output (before: %2)")),
+    ] {
+        if let Some((now, before)) =
+            said.strip_prefix(head).and_then(|r| r.strip_suffix(')')).and_then(|r| r.rsplit_once(" (was "))
+        {
+            return moment(t, "action", template, vec![now.to_string(), before.to_string()]);
+        }
+    }
+    if let Some(name) = said.strip_suffix(": sound on, volume 30 %") {
+        return moment(t, "action", msg("Synoptique turned %1 on, at 30 %"), vec![name.to_string()]);
+    }
+    if let Some(name) = said.strip_suffix(": sound on") {
+        return moment(t, "action", msg("Synoptique turned %1 on"), vec![name.to_string()]);
+    }
+    moment(t, "action", msg("Synoptique changed: %1"), vec![said.to_string()])
 }
 
 /// Sismographe's events (`fili-stats events --json`): {"t":…,"event":"sleep","detail":"SECONDS"}, t being the wake-up
@@ -334,6 +515,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn throttle_series_cut_into_episodes() {
+        let th = [(0, 0.0), (300, 12.0), (600, 40.0), (900, 0.0), (1200, 3.0)];
+        let temp = [(300, 88.0), (600, 99.4), (1200, 80.0)];
+        let e = episodes(&th, &temp, 300);
+        assert_eq!(e.len(), 2);
+        assert_eq!(e[0].text, "The processor slowed itself down for 10 min (up to 40 % of the time, 99 °C)");
+        assert_eq!(e[1].t, 1200);
+        assert!(episodes(&th, &[], 300)[1].text.ends_with("(up to 3 % of the time)"));
+    }
+
+    #[test]
+    fn calls_keep_the_changes_of_inputs() {
+        let log = "2026-12-14 15:09:58\tset-default alsa_input.pci.Mic\tdefault input: Mic\t\n2026-12-14 15:10:00\tset-default alsa_output.pci.Speaker\tdefault output\t\n";
+        assert_eq!(inputs_only(log).lines().count(), 1);
+    }
+
+    #[test]
+    fn finished_jobs_by_how_they_ended() {
+        let j = crate::printing::jobs_of(
+            "Office-6  me  41984   Sun Dec  6 08:53:13 2026\n\tAlerts: job-canceled-by-user\nOffice-5  me  24576   Mon Nov  9 08:15:49 2026\n\tAlerts: job-completed-successfully\nOffice-4  me  1   Mon Nov  9 08:15:49 2026\n\tAlerts: job-aborted-by-system\n",
+        );
+        let m: Vec<String> = finished_jobs(&j).into_iter().map(|m| format!("{} {}", m.kind, m.text)).collect();
+        assert_eq!(
+            m,
+            vec!["canceled Job 6 on Office was canceled", "printed Job 5 printed on Office", "failed Job 4 on Office failed"]
+        );
+        assert_eq!(domain_of("job-cancel"), "printing");
+    }
+
+    #[test]
+    fn failed_sleeps_once_each_with_the_device() {
+        let l = vec![
+            (100, "kern.err: [1.0] PM: Device 0000:00:14.0 failed to suspend async: error -16".to_string()),
+            (101, "kern.err: [1.1] PM: Some devices failed to suspend, or early wake event detected".to_string()),
+            (900, "kern.err: [9.0] PM: Some devices failed to suspend, or early wake event detected".to_string()),
+            (950, "kern.info: [9.5] PM: suspend exit".to_string()),
+        ];
+        let m = from_sleep(&l);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].text, "Sleep failed: 0000:00:14.0 would not sleep");
+        assert_eq!(m[1].text, "Sleep failed");
+        assert_eq!(domain_of("quit-process"), "power");
+    }
+
+    #[test]
     fn the_guard_log_gives_its_restarts_and_nothing_of_the_session_end() {
         let log = "2026-12-14 12:28:18 wireplumber was not running: starting it again\n\
                    Some(stderr) of wireplumber\n\
@@ -364,7 +590,7 @@ mod tests {
         let m = merge(all, now - DAYS * 86400);
         assert_eq!(m.len(), 2, "{m:?}");
         assert_eq!(m[0].text, "The computer woke up after 1 h 27 of sleep");
-        assert_eq!(m[1].text, "Synoptique changed: default input: a (was b)");
+        assert_eq!(m[1].text, "Synoptique made a the default input (before: b)");
         // The names of the cards, not those of PipeWire, and not inside a longer name
         let names =
             vec![("alsa_input.mic.x".to_string(), "Scarlett".to_string()), ("alsa_input.mic".to_string(), "Mic".to_string())];

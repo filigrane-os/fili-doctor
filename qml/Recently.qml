@@ -83,13 +83,17 @@ Column {
         case "drop": case "join": return "wifi";
         case "connect": return "bluetooth";
         case "play": case "break": return "headphones";
+        case "throttle": return "thermometer";
+        case "sleep-failed": return "moon";
+        case "printed": case "failed": return "printer";
+        case "canceled": return "x";
         default: return "rotate-cw";
         }
     }
     function tone(kind) {
-        if (kind === "crash-loop" || kind === "break")
+        if (kind === "crash-loop" || kind === "break" || kind === "failed")
             return FiliTheme.danger;
-        if (kind === "restart" || kind === "drop")
+        if (kind === "restart" || kind === "drop" || kind === "throttle" || kind === "sleep-failed")
             return FiliTheme.warning;
         return FiliTheme.textSecondary;
     }
@@ -105,8 +109,7 @@ Column {
             return Fili.tr("Today %1").replace("%1", time);
         if (ago === 1)
             return Fili.tr("Yesterday %1").replace("%1", time);
-        // The names of the day and month in the language of the window, not of the system: English when it has no catalog
-        const english = Fili.tr("Yesterday %1") === "Yesterday %1";
-        return Qt.locale(english ? "en_GB" : "").toString(d, "ddd d MMM") + " " + time;
+        // The names of the day and month in the language of the window, not of the system
+        return Qt.locale(Fili.language()).toString(d, "ddd d MMM") + " " + time;
     }
 }

@@ -34,6 +34,9 @@ pub mod qobject {
         fn theme_json(self: &Fili) -> QString;
         #[qinvokable]
         fn tr(self: &Fili, text: &QString) -> QString;
+        // The language of the window ("fr", "en_GB" when it has no catalog), for the names of days and months
+        #[qinvokable]
+        fn language(self: &Fili) -> QString;
         #[qinvokable]
         #[cxx_name = "windowControl"]
         fn window_control(self: &Fili) -> bool;
@@ -108,6 +111,9 @@ pub mod qobject {
         // The same for the Wi-Fi
         #[qproperty(QString, wifi, READ, NOTIFY = changed)]
         #[qproperty(QString, bluetooth, READ, NOTIFY = changed)]
+        #[qproperty(QString, power, READ, NOTIFY = changed)]
+        #[qproperty(QString, printing, READ, NOTIFY = changed)]
+        #[qproperty(QString, calls, READ, NOTIFY = changed)]
         // The actions log, newest first ([{time, what, said, undo}]), and what "Undo" would undo now ("" when nothing)
         #[qproperty(QString, history, READ, NOTIFY = history_changed)]
         #[qproperty(QString, undoable, READ, NOTIFY = history_changed)]
@@ -303,6 +309,11 @@ impl qobject::Fili {
         QString::from(&theme::theme_json())
     }
 
+    pub fn language(&self) -> QString {
+        // English (day before month) when the language has no catalog
+        let l = i18n::lang();
+        if i18n::tr("Yesterday %1") == "Yesterday %1" { QString::from("en_GB") } else { QString::from(l.as_str()) }
+    }
     pub fn tr(&self, text: &QString) -> QString {
         QString::from(i18n::tr(&text.to_string()))
     }
@@ -435,6 +446,9 @@ pub struct DoctorRust {
     report: QString,
     wifi: QString,
     bluetooth: QString,
+    power: QString,
+    printing: QString,
+    calls: QString,
     history: QString,
     undoable: QString,
     recent: QString,
@@ -456,6 +470,9 @@ impl Default for DoctorRust {
             report: QString::from("null"),
             wifi: QString::from("null"),
             bluetooth: QString::from("null"),
+            power: QString::from("null"),
+            printing: QString::from("null"),
+            calls: QString::from("null"),
             history: QString::from("[]"),
             undoable: QString::default(),
             recent: QString::from("null"),
@@ -479,7 +496,7 @@ impl Drop for DoctorRust {
     }
 }
 
-/// The "Recently" bands: `moments` for the sound, `wifi` and `bluetooth`; `bt_names`: device address → name
+/// The "Recently" bands: `moments` for the sound, `wifi`, `bluetooth`, `power`, `printing` and `calls`; `bt_names`: device address → name
 fn recent_json(names: &[(String, String)], bt_names: &[(String, String)]) -> String {
     let now = fili_doctor::stack::now();
     serde_json::json!({
@@ -488,6 +505,9 @@ fn recent_json(names: &[(String, String)], bt_names: &[(String, String)]) -> Str
         "moments": fili_doctor::history::recent(now, names),
         "wifi": fili_doctor::history::recent_wifi(now),
         "bluetooth": fili_doctor::history::recent_bluetooth(now, bt_names),
+        "power": fili_doctor::history::recent_power(now),
+        "printing": fili_doctor::history::recent_printing(now),
+        "calls": fili_doctor::history::recent_calls(now, names),
     })
     .to_string()
 }
@@ -539,6 +559,21 @@ impl qobject::Doctor {
                     serde_json::to_string(&r).unwrap_or_else(|_| "null".into())
                 }
             };
+            // FILI_DOCTOR_POWER=FILE: the same for the power and heat
+            let power = match std::env::var_os("FILI_DOCTOR_POWER").and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => t,
+                None => serde_json::to_string(&fili_doctor::power::check()).unwrap_or_else(|_| "null".into()),
+            };
+            // FILI_DOCTOR_PRINTING=FILE: the same for the printing
+            let printing = match std::env::var_os("FILI_DOCTOR_PRINTING").and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => t,
+                None => serde_json::to_string(&fili_doctor::printing::check()).unwrap_or_else(|_| "null".into()),
+            };
+            // FILI_DOCTOR_CALLS=FILE: the same for the calls
+            let calls = match std::env::var_os("FILI_DOCTOR_CALLS").and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => t,
+                None => serde_json::to_string(&fili_doctor::calls::check()).unwrap_or_else(|_| "null".into()),
+            };
             let (history, undoable) = history_json();
             let recent = recent_json(&names, &bt_names);
             let _ = qt.queue(move |mut d| {
@@ -547,6 +582,9 @@ impl qobject::Doctor {
                     r.report = QString::from(&text);
                     r.wifi = QString::from(&wifi);
                     r.bluetooth = QString::from(&bluetooth);
+                    r.power = QString::from(&power);
+                    r.printing = QString::from(&printing);
+                    r.calls = QString::from(&calls);
                     r.checked = fili_doctor::stack::now();
                     r.checking = false;
                 }

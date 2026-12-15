@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0
+
+- Power & heat as a diagram (Power source → Limits → Processor → Heat → Cooling) from /sys: the charger and the
+  battery (charge, health, cycles), the power limit against what the processor is made for, the energy preference, the
+  processor's speed and load, the program that keeps it busy, its temperature and the disk's, the fans and the service
+  that drives them. Findings: the processor slowing itself down to cool, too hot, a power limit above the chip, a busy
+  program while hot, fans stopped or at their slowest while warm, a battery that runs down on the charger, does not
+  charge, is low or worn, sleep that failed. Repairs: set the power limit (root, confirmed), quit the busy program,
+  restart the fan service (root, confirmed). "Recently": the times the processor slowed down (Sismographe), sleep that
+  failed (the kernel), wake-ups and changes. Shortcut Ctrl+4; Actions moves to Ctrl+7.
+- Printing as a diagram (Jobs → Queue → Driver → Connection → Printer, one row per printer) from CUPS's commands, as
+  the user. Findings: CUPS stopped, no printer or no default, a queue stopped or refusing jobs, a driver program
+  missing, the printer's own reasons (paper, jam, door, ink or toner), low ink or toner, a printer that does not answer
+  or is unplugged while jobs wait, held and stuck jobs, Avahi stopped. Repairs: resume a queue, let it take jobs, make
+  it the default (undoable), print a test page, cancel or release a job, restart CUPS, Avahi or cups-browsed (root,
+  confirmed). "Recently": the jobs that printed, were canceled or failed. Shortcut Ctrl+5.
+- Calls as a diagram (Driver → Device → Path → Applications: one row for the camera, one for the microphone, one for
+  sharing the screen). Findings: PipeWire down, no camera, a camera this account may not open, no microphone, a monitor
+  as the default input, a muted or very low microphone, no screen-sharing backend or one set but not installed, a
+  portal that does not know the desktop, no compositor. Repairs: turn the microphone on, record from another one,
+  restart the sound. "Recently": the changes made to the microphones. Shortcut Ctrl+6.
+- Power & heat is "Énergie et chaleur" in French, short enough for the sidebar.
+- Card titles and the words under them are translated in the window piece by piece.
+
 ## 0.3.0
 
 - "Recently" on the Wi-Fi and Bluetooth pages too: the drops of the Wi-Fi with their reason and how long they lasted, the

@@ -5,7 +5,7 @@
 use crate::pw::Graph;
 use crate::stack::{self, Stack};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
@@ -20,7 +20,7 @@ pub struct Done {
 
 type Res = Result<Done, String>;
 
-pub const VERBS: [&str; 21] = [
+pub const VERBS: [&str; 31] = [
     "set-default",
     "unmute",
     "move-stream",
@@ -42,13 +42,31 @@ pub const VERBS: [&str; 21] = [
     "bt-power",
     "unblock-bluetooth",
     "restart-bluetoothd",
+    "power-limit",
+    "quit-process",
+    "restart-fans",
+    "printer-resume",
+    "printer-accept",
+    "printer-default",
+    "printer-test",
+    "job-cancel",
+    "job-release",
+    "restart-print-service",
 ];
 
 /// The actions that run a command as root, with that command
-pub fn root_command(verb: &str) -> Option<&'static str> {
+pub fn root_command(verb: &str, args: &[String]) -> Option<String> {
+    let first = args.first().map(String::as_str).unwrap_or("?");
     match verb {
-        "restart-iwd" => Some("sudo sv restart iwd"),
-        "restart-bluetoothd" => Some("sudo sv restart bluetoothd"),
+        "restart-iwd" => Some("sudo sv restart iwd".into()),
+        "restart-bluetoothd" => Some("sudo sv restart bluetoothd".into()),
+        "restart-print-service" if crate::printing::PRINT_SERVICES.contains(&first) => Some(format!("sudo sv restart {first}")),
+        // Another name is refused before sudo (restart_fans)
+        "restart-fans" if crate::power::FAN_SERVICES.contains(&first) => Some(format!("sudo sv restart {first}")),
+        "power-limit" => Some(format!(
+            "echo {first} | sudo tee {}",
+            crate::power::limit_file().map(|p| p.display().to_string()).unwrap_or_else(|| "(no power limit)".into())
+        )),
         _ => None,
     }
 }
@@ -85,6 +103,22 @@ fn exec(verb: &str, args: &[String]) -> Res {
         "bt-power" => bt_power(arg(args, 0)?),
         "unblock-bluetooth" => unblock("bluetooth", "Bluetooth"),
         "restart-bluetoothd" => restart_service("bluetoothd"),
+        "power-limit" => power_limit(arg(args, 0)?),
+        "quit-process" => quit_process(arg(args, 0)?),
+        "restart-fans" => restart_fans(arg(args, 0)?),
+        "printer-resume" => printer(arg(args, 0)?, "cupsenable", &[], "resumed"),
+        "printer-accept" => printer(arg(args, 0)?, "cupsaccept", &[], "takes jobs again"),
+        "printer-default" => printer_default(arg(args, 0)?),
+        "printer-test" => printer_test(arg(args, 0)?),
+        "job-cancel" => job(arg(args, 0)?, "cancel", &[], "canceled"),
+        "job-release" => job(arg(args, 0)?, "lp", &["-H", "resume"], "released"),
+        "restart-print-service" => {
+            let name = arg(args, 0)?;
+            if !crate::printing::PRINT_SERVICES.contains(&name) {
+                return Err(format!("{name} is not a print service"));
+            }
+            restart_service(name)
+        }
         _ => Err(format!("unknown action: {verb}")),
     }
 }
@@ -346,6 +380,118 @@ fn restart_service(sv: &str) -> Res {
     Ok(Done { said: format!("{sv} restarted in {:.1} s", start.elapsed().as_secs_f32()), undo: Vec::new() })
 }
 
+/// Writes the long-term power limit (µW) through sudo tee: root, asked first; lasts until the next start
+fn power_limit(uw: &str) -> Res {
+    let to: u64 = uw.parse().map_err(|_| format!("not a power in µW: {uw}"))?;
+    let file = crate::power::limit_file().ok_or("this computer has no power limit to set")?;
+    let max = fs::read_to_string(
+        file.with_file_name(file.file_name().and_then(|n| n.to_str()).unwrap_or("").replace("_power_limit_uw", "_max_power_uw")),
+    )
+    .ok()
+    .and_then(|t| t.trim().parse::<u64>().ok())
+    .filter(|m| *m > 0);
+    if to < 1_000_000 || max.is_some_and(|m| to > m) {
+        return Err(format!("{uw} µW is outside what this processor takes"));
+    }
+    let before = fs::read_to_string(&file).unwrap_or_default().trim().to_string();
+    let mut child = Command::new("sudo")
+        .args(["-n", "tee", &file.to_string_lossy()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("sudo: {e}"))?;
+    if let Some(mut i) = child.stdin.take() {
+        let _ = writeln!(i, "{to}");
+    }
+    let out = child.wait_with_output().map_err(|e| format!("sudo: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("sudo tee: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let w = |v: &str| v.parse::<u64>().map(|v| format!("{} W", v / 1_000_000)).unwrap_or_else(|_| v.to_string());
+    Ok(Done {
+        said: format!("power limit: {} (was {}), until the next start", w(&to.to_string()), w(&before)),
+        undo: if before.is_empty() { Vec::new() } else { vec!["power-limit".into(), before] },
+    })
+}
+
+/// Closes a program of this user (SIGTERM, then SIGKILL after 3 s)
+fn quit_process(pid: &str) -> Res {
+    use std::os::unix::fs::MetadataExt;
+    let pid: u32 = pid.parse().map_err(|_| format!("not a process id: {pid}"))?;
+    let dir = PathBuf::from(format!("/proc/{pid}"));
+    let meta = fs::metadata(&dir).map_err(|_| format!("no process {pid}"))?;
+    // SAFETY: getuid has no failure mode
+    if meta.uid() != unsafe { libc::getuid() } || pid <= 1 {
+        return Err(format!("process {pid} belongs to another user"));
+    }
+    let name = fs::read_to_string(dir.join("comm")).unwrap_or_default().trim().to_string();
+    // SAFETY: a signal to a process of this user that was just checked
+    unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) && dir.exists() {
+        thread::sleep(Duration::from_millis(100));
+    }
+    if dir.exists() {
+        unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+    }
+    Ok(Done { said: format!("{name} ({pid}) closed"), undo: Vec::new() })
+}
+
+/// Restarts the program that drives the fans (one of power::FAN_SERVICES, never another service)
+fn restart_fans(name: &str) -> Res {
+    if !crate::power::FAN_SERVICES.contains(&name) {
+        return Err(format!("{name} is not a fan service"));
+    }
+    restart_service(name)
+}
+
+/// A queue CUPS knows (never a name made up)
+fn known_queue(name: &str) -> Result<(), String> {
+    if crate::printing::queue_names().iter().any(|q| q == name) { Ok(()) } else { Err(format!("no printer named {name}")) }
+}
+
+/// cupsenable / cupsaccept NAME: as the user (CUPS lets the lpadmin group do it)
+fn printer(name: &str, prog: &str, extra: &[&str], said: &str) -> Res {
+    known_queue(name)?;
+    let mut a: Vec<&str> = extra.to_vec();
+    a.push(name);
+    sh(prog, &a)?;
+    Ok(Done { said: format!("{name} {said}"), undo: Vec::new() })
+}
+
+/// The default printer of this user (lpoptions -d), undone back to the one before
+fn printer_default(name: &str) -> Res {
+    known_queue(name)?;
+    let before = sh("lpstat", &["-d"]).ok().and_then(|t| crate::printing::default_of(&t));
+    sh("lpoptions", &["-d", name])?;
+    Ok(Done {
+        said: format!("default printer: {name}{}", before.as_ref().map(|b| format!(" (was {b})")).unwrap_or_default()),
+        undo: before.filter(|b| b != name).map(|b| vec!["printer-default".into(), b]).unwrap_or_default(),
+    })
+}
+
+/// CUPS's own test page, one sheet
+fn printer_test(name: &str) -> Res {
+    known_queue(name)?;
+    let page = ["/usr/share/cups/data/testprint", "/usr/local/share/cups/data/testprint"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+        .ok_or("CUPS's test page is not installed")?;
+    let out = sh("lp", &["-d", name, "-t", "Synoptique test page", page])?;
+    Ok(Done { said: format!("test page sent to {name}: {}", out.trim()), undo: Vec::new() })
+}
+
+/// cancel ID / lp -i ID -H resume
+fn job(id: &str, prog: &str, extra: &[&str], said: &str) -> Res {
+    let n: u32 = id.parse().map_err(|_| format!("not a job number: {id}"))?;
+    let n = n.to_string();
+    let mut a: Vec<&str> = if prog == "lp" { vec!["-i", &n] } else { vec![&n] };
+    a.extend_from_slice(extra);
+    sh(prog, &a)?;
+    Ok(Done { said: format!("job {n} {said}"), undo: Vec::new() })
+}
+
 /// A Bluetooth address as bluetoothctl takes it (never an option or a path)
 fn bt_address(a: &str) -> Result<&str, String> {
     let ok = a.len() == 17 && a.split(':').all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()));
@@ -486,6 +632,9 @@ pub fn fix(id: &str) -> Res {
 pub fn repair_of(id: &str) -> Result<crate::model::Action, String> {
     let mut all = crate::wifi::check(true).findings;
     all.extend(crate::bluetooth::check().findings);
+    all.extend(crate::power::check().findings);
+    all.extend(crate::printing::check().findings);
+    all.extend(crate::calls::check().findings);
     if let Ok(g) = Graph::read() {
         all.extend(crate::sound::diagnose(&g, &Stack::read()).findings);
     }
