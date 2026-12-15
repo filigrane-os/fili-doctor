@@ -1,0 +1,3 @@
+allow = "all"
+why = "Tests your connection: the gateway, the printers and name resolution."
+why_fr = "Teste votre connexion : la passerelle, les imprimantes et la résolution des noms."
