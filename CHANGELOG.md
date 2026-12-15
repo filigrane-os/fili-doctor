@@ -16,6 +16,11 @@
   or is unplugged while jobs wait, held and stuck jobs, Avahi stopped. Repairs: resume a queue, let it take jobs, make
   it the default (undoable), print a test page, cancel or release a job, restart CUPS, Avahi or cups-browsed (root,
   confirmed). "Recently": the jobs that printed, were canceled or failed. Shortcut Ctrl+5.
+- Calls as a diagram (Driver → Device → Path → Applications: one row for the camera, one for the microphone, one for
+  sharing the screen). Findings: PipeWire down, no camera, a camera this account may not open, no microphone, a monitor
+  as the default input, a muted or very low microphone, no screen-sharing backend or one set but not installed, a
+  portal that does not know the desktop, no compositor. Repairs: turn the microphone on, record from another one,
+  restart the sound. "Recently": the changes made to the microphones. Shortcut Ctrl+6.
 - Power & heat is "Énergie et chaleur" in French, short enough for the sidebar.
 - Card titles and the words under them are translated in the window piece by piece.
 

@@ -131,6 +131,9 @@ pub const ICONS: &[&str] = &[
     "list",
     "layers",
     "printer",
+    // Calls (calls.rs)
+    "video",
+    "screen-share",
 ];
 
 pub(crate) fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {

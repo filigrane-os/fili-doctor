@@ -3,6 +3,7 @@
 //! (actions.rs). Used by `fili-doctor` (main.rs) and by the window (the crate above).
 pub mod actions;
 pub mod bluetooth;
+pub mod calls;
 pub mod dbus;
 pub mod history;
 pub mod model;

@@ -123,6 +123,21 @@ pub fn recent_power(now: i64) -> Vec<Moment> {
     merge(all, since)
 }
 
+/// The changes made to the inputs (the microphones) in the last `DAYS` days, newest first: the Calls page repairs them
+/// with the sound's actions
+pub fn recent_calls(now: i64) -> Vec<Moment> {
+    let actions = fs::read_to_string(stack::state_dir().join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
+    merge(from_actions(&inputs_only(&actions), now, "sound"), now - DAYS * 86400)
+}
+
+/// The lines of the actions log about an input (a source: `_input.`, `.monitor`)
+fn inputs_only(text: &str) -> String {
+    text.lines()
+        .filter(|l| l.split('\t').nth(1).is_some_and(|c| c.contains("_input.") || c.contains(".monitor")))
+        .map(|l| format!("{l}\n"))
+        .collect()
+}
+
 /// The moments of printing in the last `DAYS` days, newest first: the jobs that printed, were canceled or failed
 /// (CUPS keeps the finished jobs) and the changes made by Synoptique
 pub fn recent_printing(now: i64) -> Vec<Moment> {
@@ -481,6 +496,12 @@ mod tests {
         assert_eq!(e[0].text, "The processor slowed itself down for 10 min (up to 40 % of the time, 99 °C)");
         assert_eq!(e[1].t, 1200);
         assert!(episodes(&th, &[], 300)[1].text.ends_with("(up to 3 % of the time)"));
+    }
+
+    #[test]
+    fn calls_keep_the_changes_of_inputs() {
+        let log = "2026-12-14 15:09:58\tset-default alsa_input.pci.Mic\tdefault input: Mic\t\n2026-12-14 15:10:00\tset-default alsa_output.pci.Speaker\tdefault output\t\n";
+        assert_eq!(inputs_only(log).lines().count(), 1);
     }
 
     #[test]

@@ -53,6 +53,11 @@
       "keys": "Ctrl+5"
     },
     {
+      "name": "calls",
+      "label": "Calls",
+      "keys": "Ctrl+6"
+    },
+    {
       "name": "test",
       "label": "Test the Connection"
     },

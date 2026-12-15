@@ -634,6 +634,7 @@ pub fn repair_of(id: &str) -> Result<crate::model::Action, String> {
     all.extend(crate::bluetooth::check().findings);
     all.extend(crate::power::check().findings);
     all.extend(crate::printing::check().findings);
+    all.extend(crate::calls::check().findings);
     if let Ok(g) = Graph::read() {
         all.extend(crate::sound::diagnose(&g, &Stack::read()).findings);
     }

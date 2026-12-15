@@ -12,7 +12,7 @@
 // fili-doctor log                                the actions run, with how to undo them
 // fili-doctor recent [DOMAIN] [--json]           what happened in the last 7 days (restarts, drops, wake-ups, changes)
 use fili_doctor::model::{Report, State};
-use fili_doctor::{actions, bluetooth, history, power, printing, sound, wifi};
+use fili_doctor::{actions, bluetooth, calls, history, power, printing, sound, wifi};
 use std::os::unix::process::CommandExt;
 use std::{env, fs, process};
 
@@ -28,7 +28,7 @@ const USAGE: &str = "usage: fili-doctor [--domain sound] [--no-header] [--no-foo
                    | restart-print-service SERVICE
        fili-doctor log                          the actions run, and how to undo them
        fili-doctor recent [DOMAIN] [--json]     the last 7 days: restarts, drops, connections, wake-ups, changes
-domains: sound (default), wifi, bluetooth, power, printing";
+domains: sound (default), wifi, bluetooth, power, printing, calls";
 
 fn main() {
     // `fili-doctor check | head` ends quietly
@@ -90,6 +90,7 @@ fn domain(args: &[String]) -> Result<(&'static str, bool), i32> {
         Some("bluetooth" | "bt") => Ok(("bluetooth", json)),
         Some("power" | "heat") => Ok(("power", json)),
         Some("printing" | "print" | "printer") => Ok(("printing", json)),
+        Some("calls" | "call" | "camera" | "mic" | "screen") => Ok(("calls", json)),
         Some(d) => {
             eprintln!("fili-doctor: unknown domain {d}\n{USAGE}");
             Err(2)
@@ -104,6 +105,7 @@ fn report(domain: &str) -> Result<Report, i32> {
         "bluetooth" => Ok(bluetooth::check()),
         "power" => Ok(power::check()),
         "printing" => Ok(printing::check()),
+        "calls" => Ok(calls::check()),
         _ => sound::check().map_err(|e| {
             eprintln!("fili-doctor: {e}");
             2
@@ -166,6 +168,7 @@ fn recent(args: &[String]) -> i32 {
         "bluetooth" => history::recent_bluetooth(now, &fili_doctor::bluetooth::check_named().1),
         "power" => history::recent_power(now),
         "printing" => history::recent_printing(now),
+        "calls" => history::recent_calls(now),
         _ => {
             let names = fili_doctor::pw::Graph::read().map(|g| history::names(&g)).unwrap_or_default();
             history::recent(now, &names)
