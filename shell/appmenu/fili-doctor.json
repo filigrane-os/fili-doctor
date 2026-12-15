@@ -70,6 +70,11 @@
      "keys": "Ctrl+4"
     },
     {
+     "label": "Printing",
+     "exec": "fili-doctor ctl --pid %pid action printing",
+     "keys": "Ctrl+5"
+    },
+    {
      "label": "Actions",
      "exec": "fili-doctor ctl --pid %pid action actions",
      "keys": "Ctrl+7"

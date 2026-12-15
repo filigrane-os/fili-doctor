@@ -5,7 +5,7 @@
 use crate::pw::Graph;
 use crate::stack::{self, Stack};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
@@ -20,7 +20,7 @@ pub struct Done {
 
 type Res = Result<Done, String>;
 
-pub const VERBS: [&str; 24] = [
+pub const VERBS: [&str; 31] = [
     "set-default",
     "unmute",
     "move-stream",
@@ -45,6 +45,13 @@ pub const VERBS: [&str; 24] = [
     "power-limit",
     "quit-process",
     "restart-fans",
+    "printer-resume",
+    "printer-accept",
+    "printer-default",
+    "printer-test",
+    "job-cancel",
+    "job-release",
+    "restart-print-service",
 ];
 
 /// The actions that run a command as root, with that command
@@ -53,6 +60,7 @@ pub fn root_command(verb: &str, args: &[String]) -> Option<String> {
     match verb {
         "restart-iwd" => Some("sudo sv restart iwd".into()),
         "restart-bluetoothd" => Some("sudo sv restart bluetoothd".into()),
+        "restart-print-service" if crate::printing::PRINT_SERVICES.contains(&first) => Some(format!("sudo sv restart {first}")),
         // Another name is refused before sudo (restart_fans)
         "restart-fans" if crate::power::FAN_SERVICES.contains(&first) => Some(format!("sudo sv restart {first}")),
         "power-limit" => Some(format!(
@@ -98,6 +106,19 @@ fn exec(verb: &str, args: &[String]) -> Res {
         "power-limit" => power_limit(arg(args, 0)?),
         "quit-process" => quit_process(arg(args, 0)?),
         "restart-fans" => restart_fans(arg(args, 0)?),
+        "printer-resume" => printer(arg(args, 0)?, "cupsenable", &[], "resumed"),
+        "printer-accept" => printer(arg(args, 0)?, "cupsaccept", &[], "takes jobs again"),
+        "printer-default" => printer_default(arg(args, 0)?),
+        "printer-test" => printer_test(arg(args, 0)?),
+        "job-cancel" => job(arg(args, 0)?, "cancel", &[], "canceled"),
+        "job-release" => job(arg(args, 0)?, "lp", &["-H", "resume"], "released"),
+        "restart-print-service" => {
+            let name = arg(args, 0)?;
+            if !crate::printing::PRINT_SERVICES.contains(&name) {
+                return Err(format!("{name} is not a print service"));
+            }
+            restart_service(name)
+        }
         _ => Err(format!("unknown action: {verb}")),
     }
 }
@@ -425,6 +446,52 @@ fn restart_fans(name: &str) -> Res {
     restart_service(name)
 }
 
+/// A queue CUPS knows (never a name made up)
+fn known_queue(name: &str) -> Result<(), String> {
+    if crate::printing::queue_names().iter().any(|q| q == name) { Ok(()) } else { Err(format!("no printer named {name}")) }
+}
+
+/// cupsenable / cupsaccept NAME: as the user (CUPS lets the lpadmin group do it)
+fn printer(name: &str, prog: &str, extra: &[&str], said: &str) -> Res {
+    known_queue(name)?;
+    let mut a: Vec<&str> = extra.to_vec();
+    a.push(name);
+    sh(prog, &a)?;
+    Ok(Done { said: format!("{name} {said}"), undo: Vec::new() })
+}
+
+/// The default printer of this user (lpoptions -d), undone back to the one before
+fn printer_default(name: &str) -> Res {
+    known_queue(name)?;
+    let before = sh("lpstat", &["-d"]).ok().and_then(|t| crate::printing::default_of(&t));
+    sh("lpoptions", &["-d", name])?;
+    Ok(Done {
+        said: format!("default printer: {name}{}", before.as_ref().map(|b| format!(" (was {b})")).unwrap_or_default()),
+        undo: before.filter(|b| b != name).map(|b| vec!["printer-default".into(), b]).unwrap_or_default(),
+    })
+}
+
+/// CUPS's own test page, one sheet
+fn printer_test(name: &str) -> Res {
+    known_queue(name)?;
+    let page = ["/usr/share/cups/data/testprint", "/usr/local/share/cups/data/testprint"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+        .ok_or("CUPS's test page is not installed")?;
+    let out = sh("lp", &["-d", name, "-t", "Synoptique test page", page])?;
+    Ok(Done { said: format!("test page sent to {name}: {}", out.trim()), undo: Vec::new() })
+}
+
+/// cancel ID / lp -i ID -H resume
+fn job(id: &str, prog: &str, extra: &[&str], said: &str) -> Res {
+    let n: u32 = id.parse().map_err(|_| format!("not a job number: {id}"))?;
+    let n = n.to_string();
+    let mut a: Vec<&str> = if prog == "lp" { vec!["-i", &n] } else { vec![&n] };
+    a.extend_from_slice(extra);
+    sh(prog, &a)?;
+    Ok(Done { said: format!("job {n} {said}"), undo: Vec::new() })
+}
+
 /// A Bluetooth address as bluetoothctl takes it (never an option or a path)
 fn bt_address(a: &str) -> Result<&str, String> {
     let ok = a.len() == 17 && a.split(':').all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()));
@@ -566,6 +633,7 @@ pub fn repair_of(id: &str) -> Result<crate::model::Action, String> {
     let mut all = crate::wifi::check(true).findings;
     all.extend(crate::bluetooth::check().findings);
     all.extend(crate::power::check().findings);
+    all.extend(crate::printing::check().findings);
     if let Ok(g) = Graph::read() {
         all.extend(crate::sound::diagnose(&g, &Stack::read()).findings);
     }

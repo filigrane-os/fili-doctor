@@ -26,6 +26,7 @@ fn main() {
                 "qml/WifiPage.qml",
                 "qml/BluetoothPage.qml",
                 "qml/PowerPage.qml",
+                "qml/PrintingPage.qml",
                 "qml/Verdict.qml",
                 "qml/ServiceChips.qml",
                 "qml/Chain.qml",

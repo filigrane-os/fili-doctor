@@ -123,6 +123,41 @@ pub fn recent_power(now: i64) -> Vec<Moment> {
     merge(all, since)
 }
 
+/// The moments of printing in the last `DAYS` days, newest first: the jobs that printed, were canceled or failed
+/// (CUPS keeps the finished jobs) and the changes made by Synoptique
+pub fn recent_printing(now: i64) -> Vec<Moment> {
+    let since = now - DAYS * 86400;
+    let actions = fs::read_to_string(stack::state_dir().join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
+    let done = Command::new("lpstat")
+        .args(["-W", "completed", "-l", "-o"])
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let mut all = finished_jobs(&crate::printing::jobs_of(&done));
+    all.extend(from_actions(&actions, now, "printing"));
+    merge(all, since)
+}
+
+/// A finished job as a moment, by how it ended ("job-completed-successfully", "job-canceled-by-user"…)
+pub fn finished_jobs(jobs: &[crate::printing::Job]) -> Vec<Moment> {
+    jobs.iter()
+        .filter(|j| j.sent > 0)
+        .map(|j| {
+            let (id, q) = (j.id.to_string(), j.queue.clone());
+            if j.alerts.contains("canceled") {
+                moment(j.sent, "canceled", msg("Job %1 on %2 was canceled"), vec![id, q])
+            } else if j.alerts.contains("aborted") || j.alerts.contains("stopped") {
+                moment(j.sent, "failed", msg("Job %1 on %2 failed"), vec![id, q])
+            } else {
+                moment(j.sent, "printed", msg("Job %1 printed on %2"), vec![id, q])
+            }
+        })
+        .collect()
+}
+
 /// "PM: Some devices failed to suspend, or early wake event detected", "PM: Device X failed to suspend async: error -16"
 pub fn from_sleep(lines: &[(i64, String)]) -> Vec<Moment> {
     let mut out: Vec<Moment> = Vec::new();
@@ -223,6 +258,7 @@ pub fn domain_of(verb: &str) -> &'static str {
         v if v.starts_with("wifi-") || v == "restart-iwd" || v == "unblock-wifi" => "wifi",
         v if v.starts_with("bt-") || v == "restart-bluetoothd" || v == "unblock-bluetooth" => "bluetooth",
         "power-limit" | "quit-process" | "restart-fans" => "power",
+        v if v.starts_with("printer-") || v.starts_with("job-") || v == "restart-print-service" => "printing",
         _ => "sound",
     }
 }
@@ -445,6 +481,19 @@ mod tests {
         assert_eq!(e[0].text, "The processor slowed itself down for 10 min (up to 40 % of the time, 99 °C)");
         assert_eq!(e[1].t, 1200);
         assert!(episodes(&th, &[], 300)[1].text.ends_with("(up to 3 % of the time)"));
+    }
+
+    #[test]
+    fn finished_jobs_by_how_they_ended() {
+        let j = crate::printing::jobs_of(
+            "Office-6  me  41984   Sun Dec  6 08:53:13 2026\n\tAlerts: job-canceled-by-user\nOffice-5  me  24576   Mon Nov  9 08:15:49 2026\n\tAlerts: job-completed-successfully\nOffice-4  me  1   Mon Nov  9 08:15:49 2026\n\tAlerts: job-aborted-by-system\n",
+        );
+        let m: Vec<String> = finished_jobs(&j).into_iter().map(|m| format!("{} {}", m.kind, m.text)).collect();
+        assert_eq!(
+            m,
+            vec!["canceled Job 6 on Office was canceled", "printed Job 5 printed on Office", "failed Job 4 on Office failed"]
+        );
+        assert_eq!(domain_of("job-cancel"), "printing");
     }
 
     #[test]

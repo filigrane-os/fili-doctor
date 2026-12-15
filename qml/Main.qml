@@ -29,8 +29,8 @@ ApplicationWindow {
 
     // ---- State ---------------------------------------------------------------------------------------------------
     // The last check of every domain, and the domain on screen (the last diagram looked at, on the Actions page)
-    readonly property var reports: ({ sound: JSON.parse(doctor.report), wifi: JSON.parse(doctor.wifi), bluetooth: JSON.parse(doctor.bluetooth), power: JSON.parse(doctor.power) })
-    readonly property var domains: ["sound", "wifi", "bluetooth", "power"]
+    readonly property var reports: ({ sound: JSON.parse(doctor.report), wifi: JSON.parse(doctor.wifi), bluetooth: JSON.parse(doctor.bluetooth), power: JSON.parse(doctor.power), printing: JSON.parse(doctor.printing) })
+    readonly property var domains: ["sound", "wifi", "bluetooth", "power", "printing"]
     property string domain: "sound"
     readonly property var report: reports[domain]
     readonly property var history: JSON.parse(doctor.history)
@@ -46,6 +46,7 @@ ApplicationWindow {
         { id: "wifi", label: Fili.tr("Wi-Fi"), icon: "wifi" },
         { id: "bluetooth", label: Fili.tr("Bluetooth"), icon: "bluetooth" },
         { id: "power", label: Fili.tr("Power & heat"), icon: "thermometer" },
+        { id: "printing", label: Fili.tr("Printing"), icon: "printer" },
         { id: "actions", label: Fili.tr("Actions"), icon: "history" }
     ]
     property string page: "sound"
@@ -61,7 +62,7 @@ ApplicationWindow {
     // The domain of a card, by the start of its id ("wifi:gateway"); the sound has no prefix of its own
     function domainOf(id) {
         return id.startsWith("wifi:") ? "wifi" : id.startsWith("bt:") ? "bluetooth"
-            : id.startsWith("power:") ? "power" : "sound";
+            : id.startsWith("power:") ? "power" : id.startsWith("print:") ? "printing" : "sound";
     }
     // The action waiting for its confirmation, and the result of the last one ({ok, label, said})
     property var asking: null
@@ -214,7 +215,7 @@ ApplicationWindow {
     Timer {
         interval: 5000
         repeat: true
-        running: win.active && (win.page === "wifi" || win.page === "bluetooth" || win.page === "power") && !win.shooting
+        running: win.active && (win.page === "wifi" || win.page === "bluetooth" || win.page === "power" || win.page === "printing") && !win.shooting
         onTriggered: if (!doctor.checking && win.running === "") doctor.check()
     }
     onSelectedIdChanged: Qt.callLater(publishContext)
@@ -284,6 +285,7 @@ ApplicationWindow {
         "wifi": { on: () => true, run: () => win.setPage("wifi") },
         "bluetooth": { on: () => true, run: () => win.setPage("bluetooth") },
         "power": { on: () => true, run: () => win.setPage("power") },
+        "printing": { on: () => true, run: () => win.setPage("printing") },
         // Checks again with one ping of the gateway and one name looked up
         "test": { on: () => !doctor.checking, run: () => { win.setPage("wifi"); doctor.probe(); } },
         "actions": { on: () => true, run: () => win.setPage("actions") },
@@ -335,6 +337,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+2"; onActivated: win.runAction("wifi") }
     Shortcut { sequence: "Ctrl+3"; onActivated: win.runAction("bluetooth") }
     Shortcut { sequence: "Ctrl+4"; onActivated: win.runAction("power") }
+    Shortcut { sequence: "Ctrl+5"; onActivated: win.runAction("printing") }
     Shortcut { sequence: "Ctrl+7"; onActivated: win.runAction("actions") }
     Shortcut { sequence: "Ctrl+R"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
@@ -446,6 +449,7 @@ ApplicationWindow {
                 PageRow { pageId: "wifi"; count: win.findingsOf("wifi").length > 0 ? String(win.findingsOf("wifi").length) : "" }
                 PageRow { pageId: "bluetooth"; count: win.findingsOf("bluetooth").length > 0 ? String(win.findingsOf("bluetooth").length) : "" }
                 PageRow { pageId: "power"; count: win.findingsOf("power").length > 0 ? String(win.findingsOf("power").length) : "" }
+                PageRow { pageId: "printing"; count: win.findingsOf("printing").length > 0 ? String(win.findingsOf("printing").length) : "" }
             }
             FiliSidebarSection {
                 width: parent.width
@@ -462,6 +466,7 @@ ApplicationWindow {
             WifiPage { anchors.fill: parent; win: win; visible: win.page === "wifi" }
             BluetoothPage { anchors.fill: parent; win: win; visible: win.page === "bluetooth" }
             PowerPage { anchors.fill: parent; win: win; visible: win.page === "power" }
+            PrintingPage { anchors.fill: parent; win: win; visible: win.page === "printing" }
             ActionsPage { anchors.fill: parent; win: win; visible: win.page === "actions" }
         }
         DetailPanel {
@@ -549,7 +554,7 @@ ApplicationWindow {
         FiliAboutCard {
             id: about
             appName: "Synoptique"
-            tagline: Fili.tr("The sound, the Wi-Fi, the Bluetooth, the power and the heat of this computer as diagrams, and what repairs them")
+            tagline: Fili.tr("The sound, the Wi-Fi, the Bluetooth, the power, the heat and the printing of this computer as diagrams, and what repairs them")
             iconSource: "qrc:/qt/qml/Fili/Doctor/icons/fili-doctor.svg"
         }
         FiliMenu {

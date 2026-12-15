@@ -12,7 +12,7 @@
 // fili-doctor log                                the actions run, with how to undo them
 // fili-doctor recent [DOMAIN] [--json]           what happened in the last 7 days (restarts, drops, wake-ups, changes)
 use fili_doctor::model::{Report, State};
-use fili_doctor::{actions, bluetooth, history, power, sound, wifi};
+use fili_doctor::{actions, bluetooth, history, power, printing, sound, wifi};
 use std::os::unix::process::CommandExt;
 use std::{env, fs, process};
 
@@ -24,9 +24,11 @@ const USAGE: &str = "usage: fili-doctor [--domain sound] [--no-header] [--no-foo
        fili-doctor set-default NAME | unmute NAME | move-stream STREAM-ID SINK | restart-sound | stop-process PID...
                    | set-profile DEVICE-ID INDEX | forget-output OLD KEEP | remove-output NAME | undo
                    | power-limit MICROWATTS | quit-process PID | restart-fans SERVICE
+                   | printer-resume|printer-accept|printer-default|printer-test QUEUE | job-cancel|job-release ID
+                   | restart-print-service SERVICE
        fili-doctor log                          the actions run, and how to undo them
        fili-doctor recent [DOMAIN] [--json]     the last 7 days: restarts, drops, connections, wake-ups, changes
-domains: sound (default), wifi, bluetooth, power";
+domains: sound (default), wifi, bluetooth, power, printing";
 
 fn main() {
     // `fili-doctor check | head` ends quietly
@@ -87,6 +89,7 @@ fn domain(args: &[String]) -> Result<(&'static str, bool), i32> {
         Some("wifi") => Ok(("wifi", json)),
         Some("bluetooth" | "bt") => Ok(("bluetooth", json)),
         Some("power" | "heat") => Ok(("power", json)),
+        Some("printing" | "print" | "printer") => Ok(("printing", json)),
         Some(d) => {
             eprintln!("fili-doctor: unknown domain {d}\n{USAGE}");
             Err(2)
@@ -100,6 +103,7 @@ fn report(domain: &str) -> Result<Report, i32> {
         "wifi" => Ok(wifi::check(true)),
         "bluetooth" => Ok(bluetooth::check()),
         "power" => Ok(power::check()),
+        "printing" => Ok(printing::check()),
         _ => sound::check().map_err(|e| {
             eprintln!("fili-doctor: {e}");
             2
@@ -161,6 +165,7 @@ fn recent(args: &[String]) -> i32 {
         "wifi" => history::recent_wifi(now),
         "bluetooth" => history::recent_bluetooth(now, &fili_doctor::bluetooth::check_named().1),
         "power" => history::recent_power(now),
+        "printing" => history::recent_printing(now),
         _ => {
             let names = fili_doctor::pw::Graph::read().map(|g| history::names(&g)).unwrap_or_default();
             history::recent(now, &names)

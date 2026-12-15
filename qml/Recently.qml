@@ -85,11 +85,13 @@ Column {
         case "play": case "break": return "headphones";
         case "throttle": return "thermometer";
         case "sleep-failed": return "moon";
+        case "printed": case "failed": return "printer";
+        case "canceled": return "x";
         default: return "rotate-cw";
         }
     }
     function tone(kind) {
-        if (kind === "crash-loop" || kind === "break")
+        if (kind === "crash-loop" || kind === "break" || kind === "failed")
             return FiliTheme.danger;
         if (kind === "restart" || kind === "drop" || kind === "throttle" || kind === "sleep-failed")
             return FiliTheme.warning;

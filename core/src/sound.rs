@@ -126,6 +126,11 @@ pub const ICONS: &[&str] = &[
     "thermometer",
     "hard-drive",
     "fan",
+    // Printing (printing.rs)
+    "file-text",
+    "list",
+    "layers",
+    "printer",
 ];
 
 pub(crate) fn node(id: String, column: &str, title: String, subtitle: String, state: State, word: &str, icon: &str) -> Node {

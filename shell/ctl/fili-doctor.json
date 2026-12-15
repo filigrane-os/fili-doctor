@@ -48,6 +48,11 @@
       "keys": "Ctrl+4"
     },
     {
+      "name": "printing",
+      "label": "Printing",
+      "keys": "Ctrl+5"
+    },
+    {
       "name": "test",
       "label": "Test the Connection"
     },

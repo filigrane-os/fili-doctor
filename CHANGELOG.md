@@ -10,6 +10,13 @@
   charge, is low or worn, sleep that failed. Repairs: set the power limit (root, confirmed), quit the busy program,
   restart the fan service (root, confirmed). "Recently": the times the processor slowed down (Sismographe), sleep that
   failed (the kernel), wake-ups and changes. Shortcut Ctrl+4; Actions moves to Ctrl+7.
+- Printing as a diagram (Jobs → Queue → Driver → Connection → Printer, one row per printer) from CUPS's commands, as
+  the user. Findings: CUPS stopped, no printer or no default, a queue stopped or refusing jobs, a driver program
+  missing, the printer's own reasons (paper, jam, door, ink or toner), low ink or toner, a printer that does not answer
+  or is unplugged while jobs wait, held and stuck jobs, Avahi stopped. Repairs: resume a queue, let it take jobs, make
+  it the default (undoable), print a test page, cancel or release a job, restart CUPS, Avahi or cups-browsed (root,
+  confirmed). "Recently": the jobs that printed, were canceled or failed. Shortcut Ctrl+5.
+- Power & heat is "Énergie et chaleur" in French, short enough for the sidebar.
 - Card titles and the words under them are translated in the window piece by piece.
 
 ## 0.3.0
