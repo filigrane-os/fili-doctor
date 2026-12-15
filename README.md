@@ -113,3 +113,4 @@ Rust, Qt 6 (declarative, SVG) and the kit [`fili-ui`](https://github.com/filigra
 | 0.2.0 | 0 % | 174 MB (+ 7 MB for `pw-dump --monitor`) |
 | 0.3.0 | 0 % | 194 MB (+ 7 MB for `pw-dump --monitor`) |
 | 0.4.0 | 0 % | 220 MB (+ 7 MB for `pw-dump --monitor`) |
+| 0.5.0 | 0 % | 135 MB (+ 7 MB for `pw-dump --monitor`) |
