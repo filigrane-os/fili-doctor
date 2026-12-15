@@ -216,7 +216,6 @@
  "Nothing wrong found in the Wi-Fi.": "Rien d’anormal dans le Wi-Fi.",
  "Only an administrator can change it: run %1 in a terminal.": "Seul un administrateur peut le changer : lancez %1 dans un terminal.",
  "Only an administrator can lift the block: run %1 in a terminal, or press the Wi-Fi key.": "Seul un administrateur peut lever le blocage : lancez %1 dans un terminal, ou appuyez sur la touche Wi-Fi.",
- "Reconnect to %1": "Se reconnecter à %1",
  "Restart iwd": "Redémarrer iwd",
  "Runs as administrator: %1": "Lancé en administrateur : %1",
  "Test the Connection": "Tester la connexion",
@@ -510,5 +509,10 @@
  "shares the screen": "partage l’écran",
  "sound driver": "pilote du son",
  "streaming": "en flux",
- "unsure": "incertain"
+ "unsure": "incertain",
+ "Reconnect": "Se reconnecter",
+ "Synoptique made %1 the default input (before: %2)": "Synoptique a mis %1 en entrée par défaut (avant : %2)",
+ "Synoptique made %1 the default output (before: %2)": "Synoptique a mis %1 en sortie par défaut (avant : %2)",
+ "Synoptique turned %1 on, at 30 %": "Synoptique a rallumé %1, à 30 %",
+ "Synoptique turned %1 on": "Synoptique a rallumé %1"
 }

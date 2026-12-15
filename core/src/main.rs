@@ -168,7 +168,10 @@ fn recent(args: &[String]) -> i32 {
         "bluetooth" => history::recent_bluetooth(now, &fili_doctor::bluetooth::check_named().1),
         "power" => history::recent_power(now),
         "printing" => history::recent_printing(now),
-        "calls" => history::recent_calls(now),
+        "calls" => {
+            let names = fili_doctor::pw::Graph::read().map(|g| history::names(&g)).unwrap_or_default();
+            history::recent_calls(now, &names)
+        }
         _ => {
             let names = fili_doctor::pw::Graph::read().map(|g| history::names(&g)).unwrap_or_default();
             history::recent(now, &names)

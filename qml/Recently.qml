@@ -109,8 +109,7 @@ Column {
             return Fili.tr("Today %1").replace("%1", time);
         if (ago === 1)
             return Fili.tr("Yesterday %1").replace("%1", time);
-        // The names of the day and month in the language of the window, not of the system: English when it has no catalog
-        const english = Fili.tr("Yesterday %1") === "Yesterday %1";
-        return Qt.locale(english ? "en_GB" : "").toString(d, "ddd d MMM") + " " + time;
+        // The names of the day and month in the language of the window, not of the system
+        return Qt.locale(Fili.language()).toString(d, "ddd d MMM") + " " + time;
     }
 }

@@ -9,7 +9,7 @@
 //!
 //! `diagnose` is a pure function of `Net`: the tests build broken states by hand.
 use crate::dbus;
-use crate::model::{Action, Column, Diagram, Finding, Node, Report, Service, State, part};
+use crate::model::{Action, Column, Diagram, Finding, Node, Part, Report, Service, State, part};
 use crate::sound::{act, blocked, edge, finding, msg, node};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -445,7 +445,7 @@ fn known_nearby(n: &Net) -> Vec<&Seen> {
 
 fn reconnect(n: &Net) -> Action {
     let net = n.station.as_ref().map(|s| s.network.clone()).unwrap_or_default();
-    act("wifi-reconnect", &[], msg("Reconnect to %1"), &[net], DROPS)
+    act("wifi-reconnect", &[], msg("Reconnect"), &[net], DROPS)
 }
 
 fn restart_iwd() -> Action {
@@ -757,18 +757,20 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
 
     // The network
     let (title, sub) = if connected || !st.network.is_empty() {
-        let mut s: Vec<String> = Vec::new();
+        let mut s: Vec<Part> = Vec::new();
         if let Some(r) = st.rssi {
-            s.push(signal_word(r).to_string());
+            s.push(part(signal_word(r), &[]));
         }
         if let Some(f) = st.frequency {
-            s.push(format!("{:.1} GHz", f as f64 / 1000.0));
+            s.push(part("%1 GHz", &[format!("{:.1}", f as f64 / 1000.0)]));
         }
-        (st.network.clone(), s.join(" · "))
+        (st.network.clone(), s)
     } else {
-        (msg("Not connected").to_string(), String::new())
+        (msg("Not connected").to_string(), Vec::new())
     };
-    let mut net = node(id("network"), "network", title, sub, if connected { State::Ok } else { State::Idle }, "", "wifi");
+    let mut net =
+        node(id("network"), "network", title, String::new(), if connected { State::Ok } else { State::Idle }, "", "wifi");
+    net.sub(sub);
     net.details = vec![("State".into(), st.state.clone()), ("Security".into(), st.security.clone())];
     if let Some(r) = st.rssi {
         net.details.push(("Signal".into(), format!("{r} dBm")));
@@ -794,7 +796,8 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     // The address
     let (title, sub) = match addr {
         Some(a) => (
-            format!("{}/{}", a.ip, a.prefix),
+            // The prefix stays in the details: on the card it pushed the address out of sight
+            a.ip.clone(),
             match a.valid {
                 Some(v) if a.dynamic => part(msg("lease: %1 left"), &[span(v)]),
                 _ if !a.dynamic => part(msg("set by hand"), &[]),

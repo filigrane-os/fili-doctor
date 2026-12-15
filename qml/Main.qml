@@ -85,7 +85,7 @@ ApplicationWindow {
         let t = Fili.tr(template || "");
         const a = args || [];
         for (let i = a.length; i >= 1; i--)
-            t = t.split("%" + i).join(a[i - 1]);
+            t = t.split("%" + i).join(Fili.tr(String(a[i - 1])));
         return t;
     }
     // The title of a card in the user's language: its words translated, a name kept

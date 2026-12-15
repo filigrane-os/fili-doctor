@@ -125,9 +125,14 @@ pub fn recent_power(now: i64) -> Vec<Moment> {
 
 /// The changes made to the inputs (the microphones) in the last `DAYS` days, newest first: the Calls page repairs them
 /// with the sound's actions
-pub fn recent_calls(now: i64) -> Vec<Moment> {
+pub fn recent_calls(now: i64, names: &[(String, String)]) -> Vec<Moment> {
     let actions = fs::read_to_string(stack::state_dir().join("filigrane/fili-doctor/actions.log")).unwrap_or_default();
-    merge(from_actions(&inputs_only(&actions), now, "sound"), now - DAYS * 86400)
+    let changes = from_actions(&inputs_only(&actions), now, "sound").into_iter().map(|mut m| {
+        m.args = m.args.iter().map(|a| readable(a, names)).collect();
+        m.text = crate::model::fill(&m.template, &m.args);
+        m
+    });
+    merge(changes.collect(), now - DAYS * 86400)
 }
 
 /// The lines of the actions log about an input (a source: `_input.`, `.monitor`)
@@ -426,9 +431,31 @@ pub fn from_actions(text: &str, now: i64, domain: &str) -> Vec<Moment> {
                 return None;
             }
             let said = l.split('\t').nth(2)?.trim();
-            (!said.is_empty()).then(|| moment(t, "action", msg("Synoptique changed: %1"), vec![said.to_string()]))
+            (!said.is_empty()).then(|| said_moment(t, said))
         })
         .collect()
+}
+
+/// The sentence of an action in the user's language when its shape is known ("default input: A (was B)",
+/// "A: sound on"), else the log's own words
+fn said_moment(t: i64, said: &str) -> Moment {
+    for (head, template) in [
+        ("default input: ", msg("Synoptique made %1 the default input (before: %2)")),
+        ("default output: ", msg("Synoptique made %1 the default output (before: %2)")),
+    ] {
+        if let Some((now, before)) =
+            said.strip_prefix(head).and_then(|r| r.strip_suffix(')')).and_then(|r| r.rsplit_once(" (was "))
+        {
+            return moment(t, "action", template, vec![now.to_string(), before.to_string()]);
+        }
+    }
+    if let Some(name) = said.strip_suffix(": sound on, volume 30 %") {
+        return moment(t, "action", msg("Synoptique turned %1 on, at 30 %"), vec![name.to_string()]);
+    }
+    if let Some(name) = said.strip_suffix(": sound on") {
+        return moment(t, "action", msg("Synoptique turned %1 on"), vec![name.to_string()]);
+    }
+    moment(t, "action", msg("Synoptique changed: %1"), vec![said.to_string()])
 }
 
 /// Sismographe's events (`fili-stats events --json`): {"t":…,"event":"sleep","detail":"SECONDS"}, t being the wake-up
@@ -563,7 +590,7 @@ mod tests {
         let m = merge(all, now - DAYS * 86400);
         assert_eq!(m.len(), 2, "{m:?}");
         assert_eq!(m[0].text, "The computer woke up after 1 h 27 of sleep");
-        assert_eq!(m[1].text, "Synoptique changed: default input: a (was b)");
+        assert_eq!(m[1].text, "Synoptique made a the default input (before: b)");
         // The names of the cards, not those of PipeWire, and not inside a longer name
         let names =
             vec![("alsa_input.mic.x".to_string(), "Scarlett".to_string()), ("alsa_input.mic".to_string(), "Mic".to_string())];

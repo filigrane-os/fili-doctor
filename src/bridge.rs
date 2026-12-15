@@ -34,6 +34,9 @@ pub mod qobject {
         fn theme_json(self: &Fili) -> QString;
         #[qinvokable]
         fn tr(self: &Fili, text: &QString) -> QString;
+        // The language of the window ("fr", "en_GB" when it has no catalog), for the names of days and months
+        #[qinvokable]
+        fn language(self: &Fili) -> QString;
         #[qinvokable]
         #[cxx_name = "windowControl"]
         fn window_control(self: &Fili) -> bool;
@@ -306,6 +309,11 @@ impl qobject::Fili {
         QString::from(&theme::theme_json())
     }
 
+    pub fn language(&self) -> QString {
+        // English (day before month) when the language has no catalog
+        let l = i18n::lang();
+        if i18n::tr("Yesterday %1") == "Yesterday %1" { QString::from("en_GB") } else { QString::from(l.as_str()) }
+    }
     pub fn tr(&self, text: &QString) -> QString {
         QString::from(i18n::tr(&text.to_string()))
     }
@@ -499,7 +507,7 @@ fn recent_json(names: &[(String, String)], bt_names: &[(String, String)]) -> Str
         "bluetooth": fili_doctor::history::recent_bluetooth(now, bt_names),
         "power": fili_doctor::history::recent_power(now),
         "printing": fili_doctor::history::recent_printing(now),
-        "calls": fili_doctor::history::recent_calls(now),
+        "calls": fili_doctor::history::recent_calls(now, names),
     })
     .to_string()
 }
