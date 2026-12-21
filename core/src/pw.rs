@@ -1,4 +1,4 @@
-//! The PipeWire graph as `pw-dump` prints it (JSON), reduced to what the checks read: nodes, links, devices (cards) and the
+//! The `PipeWire` graph as `pw-dump` prints it (JSON), reduced to what the checks read: nodes, links, devices (cards) and the
 //! default metadata. Objects hidden from clients (a speaker sink behind its effects, `hide-parent`) are not in the dump: a
 //! link can name a node id that is not there, which is not an error by itself.
 use serde_json::Value;
@@ -22,7 +22,7 @@ pub struct PwNode {
 
 impl PwNode {
     pub fn prop(&self, key: &str) -> &str {
-        self.props.get(key).map(String::as_str).unwrap_or("")
+        self.props.get(key).map_or("", String::as_str)
     }
     pub fn is_sink(&self) -> bool {
         self.media_class == "Audio/Sink"
@@ -88,7 +88,7 @@ pub struct PwDevice {
 
 impl PwDevice {
     pub fn prop(&self, key: &str) -> &str {
-        self.props.get(key).map(String::as_str).unwrap_or("")
+        self.props.get(key).map_or("", String::as_str)
     }
     pub fn is_bluetooth(&self) -> bool {
         self.api == "bluez5"
@@ -107,7 +107,7 @@ pub struct Graph {
     pub nodes: Vec<PwNode>,
     pub links: Vec<PwLink>,
     pub devices: Vec<PwDevice>,
-    /// default.audio.sink: what WirePlumber uses now
+    /// default.audio.sink: what `WirePlumber` uses now
     pub default_sink: String,
     /// default.configured.audio.sink: what the user chose (it may no longer exist)
     pub configured_sink: String,
@@ -147,7 +147,7 @@ impl Graph {
         let mut g = Graph::default();
         for o in arr {
             let kind = o["type"].as_str().unwrap_or("").rsplit(':').next().unwrap_or("");
-            let id = o["id"].as_u64().unwrap_or(0) as u32;
+            let id = o["id"].as_u64().and_then(|v| u32::try_from(v).ok()).unwrap_or(0);
             let info = &o["info"];
             match kind {
                 "Node" => {
@@ -170,13 +170,13 @@ impl Graph {
                     });
                 }
                 "Link" => g.links.push(PwLink {
-                    output: info["output-node-id"].as_u64().unwrap_or(0) as u32,
-                    input: info["input-node-id"].as_u64().unwrap_or(0) as u32,
+                    output: info["output-node-id"].as_u64().and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
+                    input: info["input-node-id"].as_u64().and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
                     active: info["state"].as_str() == Some("active"),
                 }),
                 "Device" => {
                     let props = props(&info["props"]);
-                    if !props.get("media.class").is_some_and(|c| c == "Audio/Device") {
+                    if props.get("media.class").is_none_or(|c| c != "Audio/Device") {
                         continue;
                     }
                     let params = &info["params"];
@@ -218,7 +218,7 @@ impl Graph {
         Ok(g)
     }
 
-    /// The live graph: one run of `pw-dump` (needs PipeWire; a stuck WirePlumber does not block it)
+    /// The live graph: one run of `pw-dump` (needs `PipeWire`; a stuck `WirePlumber` does not block it)
     pub fn read() -> Result<Graph, String> {
         let out = Command::new("pw-dump").arg("--no-colors").output().map_err(|e| format!("pw-dump: {e}"))?;
         if !out.status.success() {
@@ -251,7 +251,7 @@ fn profile(v: &Value) -> Profile {
         ..Profile::default()
     };
     for c in v["classes"].as_array().into_iter().flatten().skip(1) {
-        let n = c[1].as_u64().unwrap_or(0) as u32;
+        let n = c[1].as_u64().and_then(|v| u32::try_from(v).ok()).unwrap_or(0);
         match c[0].as_str() {
             Some("Audio/Sink") => p.sinks = n,
             Some("Audio/Source") => p.sources = n,

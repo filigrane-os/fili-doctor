@@ -1,6 +1,6 @@
-//! The sound stack around the graph: the processes (PipeWire, WirePlumber, pipewire-pulse) of this user and their state,
-//! whether WirePlumber answers, the recent errors of the stack (log of fili-audio-guard), who holds the sound cards, and
-//! the software effects the machine expects (node.software-dsp.rules of WirePlumber). Read-only.
+//! The sound stack around the graph: the processes (`PipeWire`, `WirePlumber`, pipewire-pulse) of this user and their state,
+//! whether `WirePlumber` answers, the recent errors of the stack (log of fili-audio-guard), who holds the sound cards, and
+//! the software effects the machine expects (node.software-dsp.rules of `WirePlumber`). Read-only.
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -40,7 +40,7 @@ pub struct Holder {
     pub device: String,
 }
 
-/// Software effects WirePlumber puts in front of a sink: a sink whose name matches `pattern` gets the filter of `path`,
+/// Software effects `WirePlumber` puts in front of a sink: a sink whose name matches `pattern` gets the filter of `path`,
 /// which makes the sink `effect_sink` ("audio_effect.t2-speakers") and hides the original one
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DspRule {
@@ -59,7 +59,7 @@ pub struct Stack {
     pub log: Vec<LogLine>,
     pub holders: Vec<Holder>,
     pub rules: Vec<DspRule>,
-    /// The outputs WirePlumber remembers (default-nodes: the chosen one, then the history)
+    /// The outputs `WirePlumber` remembers (default-nodes: the chosen one, then the history)
     pub remembered: Vec<String>,
     pub now: i64,
 }
@@ -85,19 +85,19 @@ impl Stack {
 }
 
 pub fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
 pub fn state_dir() -> PathBuf {
     env::var_os("XDG_STATE_HOME")
         .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env::var("HOME").unwrap_or_default()).join(".local/state"))
+        .map_or_else(|| PathBuf::from(env::var("HOME").unwrap_or_default()).join(".local/state"), PathBuf::from)
 }
 
 fn uid() -> u32 {
-    // SAFETY: getuid cannot fail
-    unsafe { libc::getuid() }
+    crate::sys::uid()
 }
 
 // The processes of this user: (pid, argv, status text, start time in ticks)
@@ -161,13 +161,13 @@ pub fn components() -> Vec<Component> {
         .iter()
         .map(|n| {
             let mut procs = found.remove(n).unwrap_or_default();
-            procs.sort_by(|a, b| b.0.cmp(&a.0));
+            procs.sort_by_key(|a| std::cmp::Reverse(a.0));
             Component { name: n.to_string(), procs: procs.into_iter().map(|(_, p)| p).collect() }
         })
         .collect()
 }
 
-/// Whether WirePlumber answers: `wpctl status` goes through it, a stuck one never replies
+/// Whether `WirePlumber` answers: `wpctl status` goes through it, a stuck one never replies
 pub fn wpctl_answers(limit: Duration) -> Option<bool> {
     let mut child = Command::new("wpctl").arg("status").stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
     let start = Instant::now();
@@ -185,11 +185,11 @@ pub fn wpctl_answers(limit: Duration) -> Option<bool> {
 }
 
 /// The last lines of the log of fili-audio-guard (with the stderr of what it restarted), with their time when it can be
-/// read: "2026-12-14 11:41:02 …" from the guard, "E 11:41:02.123 …" from WirePlumber and PipeWire (time of day only:
+/// read: "2026-12-14 11:41:02 …" from the guard, "E 11:41:02.123 …" from `WirePlumber` and `PipeWire` (time of day only:
 /// taken as today, or yesterday if that would be in the future)
 pub fn read_log(path: &Path, now: i64) -> Vec<LogLine> {
     let Ok(mut f) = fs::File::open(path) else { return Vec::new() };
-    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let len = f.metadata().map_or(0, |m| m.len());
     let _ = f.seek(SeekFrom::Start(len.saturating_sub(64 * 1024)));
     let mut buf = Vec::new();
     let _ = f.read_to_end(&mut buf);
@@ -202,6 +202,8 @@ pub fn read_log(path: &Path, now: i64) -> Vec<LogLine> {
     lines[start..].iter().map(|l| LogLine { time: line_time(l, now), text: l.to_string() }).collect()
 }
 
+// the fields of a date: year, month, day, hour, minute, second
+#[allow(clippy::many_single_char_names)]
 pub(crate) fn line_time(line: &str, now: i64) -> Option<i64> {
     let num = |s: &str| s.parse::<i32>().ok();
     let b = line.as_bytes();
@@ -222,29 +224,15 @@ pub(crate) fn line_time(line: &str, now: i64) -> Option<i64> {
 }
 
 fn today(now: i64) -> (i32, i32, i32) {
-    // SAFETY: localtime_r writes into the tm we own
-    unsafe {
-        let t = now as libc::time_t;
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&t, &mut tm);
-        (tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday)
-    }
+    let [y, mo, d, ..] = crate::sys::local_time(now);
+    (y, mo, d)
 }
 
+// the fields of a date: year, month, day, hour, minute, second
+#[allow(clippy::many_single_char_names)]
 fn local(y: i32, mo: i32, d: i32, h: i32, mi: i32, s: i32) -> Option<i64> {
-    // SAFETY: mktime reads and normalises the tm we own
-    unsafe {
-        let mut tm: libc::tm = std::mem::zeroed();
-        tm.tm_year = y - 1900;
-        tm.tm_mon = mo - 1;
-        tm.tm_mday = d;
-        tm.tm_hour = h;
-        tm.tm_min = mi;
-        tm.tm_sec = s;
-        tm.tm_isdst = -1;
-        let t = libc::mktime(&mut tm);
-        if t == -1 { None } else { Some(t as i64) }
-    }
+    let t = crate::sys::mktime(y, mo - 1, d, h, mi, s);
+    (t != -1).then_some(t)
 }
 
 /// Processes of this user that hold a sound card open (the others cannot be read, and are named "another user" by the
@@ -268,14 +256,13 @@ pub fn holders() -> Vec<Holder> {
     out
 }
 
-/// The `node.software-dsp.rules` of the WirePlumber configuration (system, then user), with the names their filter gives
+/// The `node.software-dsp.rules` of the `WirePlumber` configuration (system, then user), with the names their filter gives
 pub fn dsp_rules() -> Vec<DspRule> {
     let mut dirs =
         vec![PathBuf::from("/usr/share/wireplumber/wireplumber.conf.d"), PathBuf::from("/etc/wireplumber/wireplumber.conf.d")];
     let config = env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env::var("HOME").unwrap_or_default()).join(".config"));
+        .map_or_else(|| PathBuf::from(env::var("HOME").unwrap_or_default()).join(".config"), PathBuf::from);
     dirs.push(config.join("wireplumber/wireplumber.conf.d"));
     let mut out = Vec::new();
     for d in dirs {
@@ -326,7 +313,7 @@ fn filter_name(text: &str, block: &str) -> String {
     text.find(block).and_then(|i| quoted_after(&text[i..], "\"node.name\"")).unwrap_or_default()
 }
 
-/// Whether a WirePlumber match value accepts a name: "~REGEX" (only ., .*, ^, $ and \x, which is what rules use) or a
+/// Whether a `WirePlumber` match value accepts a name: "~REGEX" (only ., .*, ^, $ and \x, which is what rules use) or a
 /// plain name
 pub fn matches(pattern: &str, name: &str) -> bool {
     let Some(re) = pattern.strip_prefix('~') else { return pattern == name };
@@ -380,7 +367,7 @@ fn here(toks: &[Tok], s: &[u8]) -> bool {
     }
 }
 
-/// default-nodes of WirePlumber: the chosen output then the history (default.configured.audio.sink, .0, .1…)
+/// default-nodes of `WirePlumber`: the chosen output then the history (default.configured.audio.sink, .0, .1…)
 pub fn remembered(path: &Path) -> Vec<String> {
     let text = fs::read_to_string(path).unwrap_or_default();
     parse_remembered(&text)

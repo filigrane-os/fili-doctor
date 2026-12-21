@@ -97,9 +97,9 @@ pub struct Probe {
     pub gateway: String,
     /// Milliseconds of the gateway's answer, None: no answer
     pub gateway_ms: Option<f64>,
-    /// A name was found (PROBE_NAME)
+    /// A name was found (`PROBE_NAME`)
     pub names: bool,
-    /// Milliseconds to open a connection to PROBE_NAME (port 443), None: no answer or not tried
+    /// Milliseconds to open a connection to `PROBE_NAME` (port 443), None: no answer or not tried
     pub internet_ms: Option<f64>,
 }
 
@@ -138,7 +138,7 @@ static LAST_PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 pub fn check(probe: bool) -> Report {
     let mut n = Net::read();
     if let Some(gw) = n.gateway.clone() {
-        let mut last = LAST_PROBE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut last = LAST_PROBE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let fresh = last.as_ref().filter(|p| p.gateway == gw && n.now - p.t < PROBE_KEEP).cloned();
         n.probe = if probe {
             let p = Probe::run(&gw, n.now);
@@ -214,20 +214,19 @@ impl Net {
         if let Some(s) = o.get(path).and_then(|i| i.get("net.connman.iwd.Station")) {
             let network = s.get("ConnectedNetwork").and_then(|v| v.as_str()).map(|p| known_name(p).0).unwrap_or_default();
             let mut st = Station { state: dbus::text(s, "State"), network, ..Default::default() };
-            if st.state == "connected" {
-                if let Some(d) = dbus::call("net.connman.iwd", path, "net.connman.iwd.StationDiagnostic", "GetDiagnostics")
+            if st.state == "connected"
+                && let Some(d) = dbus::call("net.connman.iwd", path, "net.connman.iwd.StationDiagnostic", "GetDiagnostics")
                     .and_then(|v| v.get(0).cloned())
-                {
-                    let get = |k: &str| d.get(k).and_then(|x| x.get("data")).cloned();
-                    st.rssi = get("RSSI").and_then(|v| v.as_i64());
-                    st.frequency = get("Frequency").and_then(|v| v.as_i64());
-                    st.connected_time = get("ConnectedTime").and_then(|v| v.as_i64());
-                    // iwd counts in 100 kbit/s
-                    st.tx_kbit = get("TxBitrate").and_then(|v| v.as_i64()).map(|b| b * 100);
-                    st.rx_kbit = get("RxBitrate").and_then(|v| v.as_i64()).map(|b| b * 100);
-                    st.channel = get("Channel").and_then(|v| v.as_i64());
-                    st.security = get("Security").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-                }
+            {
+                let get = |k: &str| d.get(k).and_then(|x| x.get("data")).cloned();
+                st.rssi = get("RSSI").and_then(|v| v.as_i64());
+                st.frequency = get("Frequency").and_then(|v| v.as_i64());
+                st.connected_time = get("ConnectedTime").and_then(|v| v.as_i64());
+                // iwd counts in 100 kbit/s
+                st.tx_kbit = get("TxBitrate").and_then(|v| v.as_i64()).map(|b| b * 100);
+                st.rx_kbit = get("RxBitrate").and_then(|v| v.as_i64()).map(|b| b * 100);
+                st.channel = get("Channel").and_then(|v| v.as_i64());
+                st.security = get("Security").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
             }
             self.station = Some(st);
             if let Some(list) = dbus::call("net.connman.iwd", path, "net.connman.iwd.Station", "GetOrderedNetworks")
@@ -235,7 +234,8 @@ impl Net {
                 .and_then(|v| v.as_array().cloned())
             {
                 for e in list {
-                    let (Some(p), Some(sig)) = (e.get(0).and_then(|x| x.as_str()), e.get(1).and_then(|x| x.as_i64())) else {
+                    let (Some(p), Some(sig)) = (e.get(0).and_then(|x| x.as_str()), e.get(1).and_then(serde_json::Value::as_i64))
+                    else {
                         continue;
                     };
                     let (name, known) = known_name(p);
@@ -264,7 +264,7 @@ impl Probe {
         // One connection opened and closed, no byte sent: the way out answers
         let internet_ms = if names {
             use std::net::ToSocketAddrs;
-            (PROBE_NAME, 443).to_socket_addrs().ok().and_then(|mut a| a.find(|x| x.is_ipv4())).and_then(|a| {
+            (PROBE_NAME, 443).to_socket_addrs().ok().and_then(|mut a| a.find(std::net::SocketAddr::is_ipv4)).and_then(|a| {
                 let t = std::time::Instant::now();
                 std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_secs(3))
                     .ok()
@@ -295,8 +295,7 @@ pub fn radio(kind: &str) -> Option<Radio> {
         r.hard |= read("hard") == "1";
     }
     if let Some(r) = &mut found {
-        // SAFETY: a NUL-terminated path, access() only reads it
-        r.writable = unsafe { libc::access(c"/dev/rfkill".as_ptr(), libc::W_OK) == 0 };
+        r.writable = crate::sys::access(c"/dev/rfkill", libc::W_OK);
     }
     found
 }
@@ -328,9 +327,9 @@ pub fn addresses(json: &str) -> Vec<Address> {
             }
             out.push(Address {
                 ip: a.get("local").and_then(|x| x.as_str()).unwrap_or("").into(),
-                prefix: a.get("prefixlen").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
-                dynamic: a.get("dynamic").and_then(|x| x.as_bool()).unwrap_or(false),
-                valid: a.get("valid_life_time").and_then(|x| x.as_i64()).filter(|&s| s < u32::MAX as i64),
+                prefix: a.get("prefixlen").and_then(serde_json::Value::as_u64).and_then(|v| u8::try_from(v).ok()).unwrap_or(0),
+                dynamic: a.get("dynamic").and_then(serde_json::Value::as_bool).unwrap_or(false),
+                valid: a.get("valid_life_time").and_then(serde_json::Value::as_i64).filter(|&s| s < i64::from(u32::MAX)),
             });
         }
     }
@@ -349,9 +348,9 @@ pub fn addresses6(json: &str) -> Vec<String> {
                 continue;
             }
             let ip = a.get("local").and_then(|x| x.as_str()).unwrap_or("");
-            let prefix = a.get("prefixlen").and_then(|x| x.as_u64()).unwrap_or(0);
+            let prefix = a.get("prefixlen").and_then(serde_json::Value::as_u64).unwrap_or(0);
             if !ip.is_empty() {
-                out.push((a.get("temporary").and_then(|x| x.as_bool()).unwrap_or(false), format!("{ip}/{prefix}")));
+                out.push((a.get("temporary").and_then(serde_json::Value::as_bool).unwrap_or(false), format!("{ip}/{prefix}")));
             }
         }
     }
@@ -363,7 +362,7 @@ pub fn addresses6(json: &str) -> Vec<String> {
 pub fn default_route(json: &str, dev: &str) -> (Option<String>, Option<String>) {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     let routes: Vec<&serde_json::Value> = v.as_array().into_iter().flatten().collect();
-    let metric = |r: &serde_json::Value| r.get("metric").and_then(|m| m.as_u64()).unwrap_or(0);
+    let metric = |r: &serde_json::Value| r.get("metric").and_then(serde_json::Value::as_u64).unwrap_or(0);
     let ours = routes.iter().filter(|r| r.get("dev").and_then(|d| d.as_str()) == Some(dev)).min_by_key(|r| metric(r));
     let other = routes.iter().filter(|r| r.get("dev").and_then(|d| d.as_str()) != Some(dev)).min_by_key(|r| metric(r));
     let gw = ours.and_then(|r| r.get("gateway")).and_then(|g| g.as_str()).map(String::from);
@@ -392,7 +391,7 @@ fn v4(ip: &str) -> Option<u32> {
 fn within(ip: &str, net: &str, prefix: u8) -> bool {
     match (v4(ip), v4(net)) {
         (Some(a), Some(b)) if prefix > 0 => {
-            let mask = u32::MAX << (32 - prefix.min(32) as u32);
+            let mask = u32::MAX << (32 - u32::from(prefix.min(32)));
             a & mask == b & mask
         }
         _ => true,
@@ -432,7 +431,7 @@ fn id(c: &str) -> String {
 
 pub fn diagnose(n: &Net) -> Report {
     let mut findings = findings(n);
-    findings.sort_by_key(|f| if f.state == State::Error { 0 } else { 1 });
+    findings.sort_by_key(|f| i32::from(f.state != State::Error));
     let mut d = diagram(n, &findings);
     offer(n, &mut d, &findings);
     Report { diagram: d, inputs: None, findings }
@@ -468,6 +467,8 @@ fn unblock(n: &Net) -> Action {
     }
 }
 
+// one block per finding, in the order they are reported
+#[allow(clippy::too_many_lines)]
 fn findings(n: &Net) -> Vec<Finding> {
     let mut out = Vec::new();
     let card = Some(id("card"));
@@ -546,7 +547,7 @@ fn findings(n: &Net) -> Vec<Finding> {
                 State::Warning,
                 network,
                 msg("Joining %1…"),
-                &[st.network.clone()],
+                std::slice::from_ref(&st.network),
                 None,
             ));
             return out;
@@ -560,8 +561,14 @@ fn findings(n: &Net) -> Vec<Finding> {
                     State::Error,
                     network,
                     msg("The Wi-Fi is not connected, though %1, a network it knows, is in range."),
-                    &[best.name.clone()],
-                    Some(act("wifi-connect", &[best.name.clone()], msg("Connect to %1"), &[best.name.clone()], "")),
+                    std::slice::from_ref(&best.name),
+                    Some(act(
+                        "wifi-connect",
+                        std::slice::from_ref(&best.name),
+                        msg("Connect to %1"),
+                        std::slice::from_ref(&best.name),
+                        "",
+                    )),
                 )),
                 None => out.push(finding(
                     "no-known-network",
@@ -583,7 +590,7 @@ fn findings(n: &Net) -> Vec<Finding> {
             State::Error,
             Some(id("address")),
             msg("Connected to %1, but the network gave no address: nothing can go through."),
-            &[st.network.clone()],
+            std::slice::from_ref(&st.network),
             Some(reconnect(n)),
         ));
         return out;
@@ -623,7 +630,7 @@ fn findings(n: &Net) -> Vec<Finding> {
                 State::Error,
                 Some(id("gateway")),
                 msg("The gateway %1 does not answer: the connection is stuck (often an old address after a move or a sleep)."),
-                &[gw.clone()],
+                std::slice::from_ref(gw),
                 Some(reconnect(n)),
             ));
             return out;
@@ -680,7 +687,7 @@ fn findings(n: &Net) -> Vec<Finding> {
             State::Warning,
             card,
             msg("Wi-Fi power saving is on while %1 plays: on this card the Bluetooth sound can skip."),
-            &[headset.clone()],
+            std::slice::from_ref(headset),
             Some(blocked(
                 a,
                 msg("Only an administrator can change it: run %1 in a terminal."),
@@ -700,17 +707,17 @@ fn word_of(kind: &str) -> &'static str {
         "disconnected" | "no-known-network" => msg("not connected"),
         "no-address" => msg("no address"),
         "stale-address" => msg("left over"),
-        "no-route" => msg("none"),
-        "gateway-silent" => msg("no answer"),
+        "no-route" | "no-dns" => msg("none"),
+        "gateway-silent" | "no-internet" => msg("no answer"),
         "names-failing" => msg("failing"),
-        "no-internet" => msg("no answer"),
-        "no-dns" => msg("none"),
         "weak-signal" => msg("weak"),
         "power-save" => msg("power saving"),
         _ => msg("problem"),
     }
 }
 
+// builds the whole diagram, column by column; a frequency in MHz is far below 2^52
+#[allow(clippy::too_many_lines, clippy::cast_precision_loss)]
 fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     let st = n.station.clone().unwrap_or_default();
     let connected = st.state == "connected";
@@ -873,11 +880,11 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     let mut broken_at: Option<usize> = None;
     for f in findings {
         let Some(nid) = &f.node else { continue };
-        if let Some(x) = nodes.iter_mut().find(|x| &x.id == nid) {
-            if x.state != State::Error {
-                x.state = f.state;
-                x.word = word_of(&f.kind).into();
-            }
+        if let Some(x) = nodes.iter_mut().find(|x| &x.id == nid)
+            && x.state != State::Error
+        {
+            x.state = f.state;
+            x.word = word_of(&f.kind).into();
         }
         if f.state == State::Error {
             let i = order.iter().position(|c| id(c) == *nid).unwrap_or(0);
@@ -886,11 +893,11 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
     }
     if let Some(b) = broken_at {
         for c in &order[b + 1..] {
-            if let Some(x) = nodes.iter_mut().find(|x| x.id == id(c)) {
-                if x.state != State::Error {
-                    x.state = State::Idle;
-                    x.word = msg("waiting").into();
-                }
+            if let Some(x) = nodes.iter_mut().find(|x| x.id == id(c))
+                && x.state != State::Error
+            {
+                x.state = State::Idle;
+                x.word = msg("waiting").into();
             }
         }
     }
@@ -902,7 +909,7 @@ fn diagram(n: &Net, findings: &[Finding]) -> Diagram {
         }
     }
 
-    let state_of = |c: &str| nodes.iter().find(|x| x.id == id(c)).map(|x| x.state).unwrap_or(State::Idle);
+    let state_of = |c: &str| nodes.iter().find(|x| x.id == id(c)).map_or(State::Idle, |x| x.state);
     let link = |a: &str, b: &str| {
         let s = match (state_of(a), state_of(b)) {
             (State::Error, _) | (_, State::Error) => State::Error,
@@ -956,13 +963,13 @@ fn offer(n: &Net, d: &mut Diagram, findings: &[Finding]) {
             _ => {}
         }
         if x.column == "network" {
-            let current = n.station.as_ref().map(|s| s.network.as_str()).unwrap_or("");
+            let current = n.station.as_ref().map_or("", |s| s.network.as_str());
             for s in known_nearby(n).into_iter().filter(|s| s.name != current).take(3) {
                 add(act(
                     "wifi-connect",
-                    &[s.name.clone()],
+                    std::slice::from_ref(&s.name),
                     msg("Connect to %1"),
-                    &[s.name.clone()],
+                    std::slice::from_ref(&s.name),
                     if connected { DROPS } else { "" },
                 ));
             }

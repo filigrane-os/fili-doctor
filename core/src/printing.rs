@@ -123,7 +123,7 @@ impl Printing {
             q.message = message;
             q.missing = missing_driver(&q.make_model);
             q.plugged = plugged(&q.uri);
-            q.ping = host_of(&q.uri).and_then(|h| ping(&h));
+            q.ping = host_of(&q.uri).map(|h| ping(&h));
             p.queues.push(q);
         }
         p.jobs = jobs_of(&run("lpstat", &["-l", "-o"]).unwrap_or_default());
@@ -192,7 +192,7 @@ pub fn attributes(text: &str) -> HashMap<String, String> {
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
         match (quote, c) {
-            (None, '\\') | (Some('"'), '\\') => {
+            (None | Some('"'), '\\') => {
                 if let Some(n) = chars.next() {
                     word.push(n);
                 }
@@ -218,7 +218,7 @@ pub fn attributes(text: &str) -> HashMap<String, String> {
     out
 }
 
-pub fn queue_from(name: &str, a: &HashMap<String, String>) -> Queue {
+pub fn queue_from<S: std::hash::BuildHasher>(name: &str, a: &HashMap<String, String, S>) -> Queue {
     let get = |k: &str| a.get(k).cloned().unwrap_or_default();
     let list = |k: &str| -> Vec<String> {
         let v = get(k);
@@ -280,6 +280,8 @@ pub fn jobs_of(text: &str) -> Vec<Job> {
 }
 
 /// "Sun Dec  6 08:53:13 2026", local time, as seconds since 1970
+// the fields of a date: year, month, day, hour, minute, second
+#[allow(clippy::many_single_char_names)]
 pub fn when(s: &str) -> Option<i64> {
     let f: Vec<&str> = s.split_whitespace().collect();
     let (mon, day, time, year) = match f.as_slice() {
@@ -287,23 +289,13 @@ pub fn when(s: &str) -> Option<i64> {
         _ => return None,
     };
     let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let mon = months.iter().position(|m| *m == mon)? as i32;
+    let mon = i32::try_from(months.iter().position(|m| *m == mon)?).ok()?;
     let t: Vec<i32> = time.split(':').filter_map(|x| x.parse().ok()).collect();
     if t.len() != 3 {
         return None;
     }
-    // SAFETY: a zeroed tm is a valid input for mktime, which fills the rest
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    tm.tm_year = year.parse::<i32>().ok()? - 1900;
-    tm.tm_mon = mon;
-    tm.tm_mday = day.parse().ok()?;
-    tm.tm_hour = t[0];
-    tm.tm_min = t[1];
-    tm.tm_sec = t[2];
-    tm.tm_isdst = -1;
-    // SAFETY: tm is initialised above
-    let at = unsafe { libc::mktime(&mut tm) };
-    (at > 0).then_some(at as i64)
+    let at = crate::sys::mktime(year.parse().ok()?, mon, day.parse().ok()?, t[0], t[1], t[2]);
+    (at > 0).then_some(at)
 }
 
 /// The program a Foomatic driver needs ("Dell 1350cnw Foomatic/foo2hbpl1 (recommended)" → foo2hbpl1), when it is not
@@ -345,7 +337,7 @@ pub fn model_name(make_model: &str) -> String {
     s.replace(" (recommended)", "").trim().to_string()
 }
 
-/// The host of a network printer ("socket://192.0.2.20:9100" → 192.0.2.20); not for a dnssd name (found by Avahi)
+/// The host of a network printer ("<socket://192.0.2.20:9100>" → 192.0.2.20); not for a dnssd name (found by Avahi)
 pub fn host_of(uri: &str) -> Option<String> {
     let (scheme, rest) = uri.split_once("://")?;
     if !matches!(scheme, "socket" | "ipp" | "ipps" | "http" | "https" | "lpd") {
@@ -371,13 +363,13 @@ pub fn link_kind(uri: &str) -> &'static str {
 
 static PINGS: Mutex<Vec<(String, Instant, Option<f64>)>> = Mutex::new(Vec::new());
 
-/// Pings a printer at most every 30 seconds; Some(None) when it does not answer
-fn ping(host: &str) -> Option<Option<f64>> {
-    let mut cache = PINGS.lock().unwrap_or_else(|e| e.into_inner());
+/// Pings a printer at most every 30 seconds: the time of the answer, None when it does not answer
+fn ping(host: &str) -> Option<f64> {
+    let mut cache = PINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((_, at, ms)) = cache.iter().find(|(h, ..)| h == host)
         && at.elapsed() < PING_HOLDS
     {
-        return Some(*ms);
+        return *ms;
     }
     let ms = run("ping", &["-n", "-c", "1", "-W", "1", host]).and_then(|t| {
         let i = t.find("time=")?;
@@ -385,10 +377,10 @@ fn ping(host: &str) -> Option<Option<f64>> {
     });
     cache.retain(|(h, ..)| h != host);
     cache.push((host.to_string(), Instant::now(), ms));
-    Some(ms)
+    ms
 }
 
-/// A USB printer ("usb://Dell/1350cnw?serial=X"): whether a USB device of that maker and model is plugged in
+/// A USB printer ("<usb://Dell/1350cnw?serial=X")>: whether a USB device of that maker and model is plugged in
 fn plugged(uri: &str) -> Option<bool> {
     let rest = uri.strip_prefix("usb://")?;
     let path = rest.split('?').next()?;
@@ -462,7 +454,7 @@ fn restart_service(name: &str) -> Action {
 
 pub fn diagnose(p: &Printing) -> Report {
     let mut findings = findings(p);
-    findings.sort_by_key(|f| if f.state == State::Error { 0 } else { 1 });
+    findings.sort_by_key(|f| i32::from(f.state != State::Error));
     let mut d = diagram(p, &findings);
     offer(p, &mut d, &findings);
     Report { diagram: d, inputs: None, findings }
@@ -494,6 +486,8 @@ fn reason(r: &str) -> Option<(State, &'static str)> {
     })
 }
 
+// one block per finding, in the order they are reported
+#[allow(clippy::too_many_lines)]
 fn findings(p: &Printing) -> Vec<Finding> {
     let mut out = Vec::new();
     if !p.installed {
@@ -703,6 +697,8 @@ fn word_of(kind: &str) -> &'static str {
     }
 }
 
+// builds the whole diagram, column by column
+#[allow(clippy::too_many_lines)]
 fn diagram(p: &Printing, findings: &[Finding]) -> Diagram {
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges = Vec::new();
@@ -805,7 +801,7 @@ fn diagram(p: &Printing, findings: &[Finding]) -> Diagram {
             }
         }
         for m in &q.markers {
-            n.details.push((m.name.clone(), m.level.map(|l| format!("{l} %")).unwrap_or_else(|| "?".into())));
+            n.details.push((m.name.clone(), m.level.map_or_else(|| "?".into(), |l| format!("{l} %"))));
         }
         nodes.push(n);
         edges.push(edge(&lid, &pid, State::Ok, ""));
@@ -824,7 +820,7 @@ fn diagram(p: &Printing, findings: &[Finding]) -> Diagram {
             x.sub(parts);
         }
     }
-    let state_of = |i: &str| nodes.iter().find(|x| x.id == i).map(|x| x.state).unwrap_or(State::Idle);
+    let state_of = |i: &str| nodes.iter().find(|x| x.id == i).map_or(State::Idle, |x| x.state);
     for e in &mut edges {
         e.state = match (state_of(&e.from), state_of(&e.to)) {
             (State::Error, _) | (_, State::Error) => State::Error,
@@ -1070,7 +1066,7 @@ mod tests {
         assert_eq!(kinds(&p), vec!["no-default"]);
     }
 
-    /// FILI_DOCTOR_PRINT_SAMPLE=FILE: writes a report with stuck and held jobs, for a picture of the page
+    /// `FILI_DOCTOR_PRINT_SAMPLE=FILE`: writes a report with stuck and held jobs, for a picture of the page
     #[test]
     fn sample_for_pictures() {
         let Some(path) = std::env::var_os("FILI_DOCTOR_PRINT_SAMPLE") else { return };

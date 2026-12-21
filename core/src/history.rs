@@ -39,7 +39,7 @@ fn moment(t: i64, kind: &str, template: &str, args: Vec<String>) -> Moment {
     Moment { t, kind: kind.into(), template: template.into(), args, text }
 }
 
-/// The PipeWire names of the graph and the names shown on the cards ("alsa_output.usb-…" → "Scarlett Solo 4th Gen"),
+/// The `PipeWire` names of the graph and the names shown on the cards ("`alsa_output.usb`-…" → "Scarlett Solo 4th Gen"),
 /// longest first so that a name is not replaced inside a longer one
 pub fn names(g: &crate::pw::Graph) -> Vec<(String, String)> {
     let mut n: Vec<(String, String)> = g
@@ -49,11 +49,11 @@ pub fn names(g: &crate::pw::Graph) -> Vec<(String, String)> {
         .chain(g.devices.iter().map(|d| (d.name.clone(), d.description.clone())))
         .filter(|(a, b)| !a.is_empty() && !b.is_empty() && a != b)
         .collect();
-    n.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    n.sort_by_key(|b| std::cmp::Reverse(b.0.len()));
     n
 }
 
-/// A sentence of the actions log with the names of the cards in place of the PipeWire names
+/// A sentence of the actions log with the names of the cards in place of the `PipeWire` names
 pub fn readable(said: &str, names: &[(String, String)]) -> String {
     let mut out = said.to_string();
     for (raw, shown) in names {
@@ -64,7 +64,7 @@ pub fn readable(said: &str, names: &[(String, String)]) -> String {
     out
 }
 
-/// The moments of the last `DAYS` days, newest first; `names` from `names()` (empty: the PipeWire names stay)
+/// The moments of the last `DAYS` days, newest first; `names` from `names()` (empty: the `PipeWire` names stay)
 pub fn recent(now: i64, names: &[(String, String)]) -> Vec<Moment> {
     let since = now - DAYS * 86400;
     let state = stack::state_dir();
@@ -149,10 +149,14 @@ pub fn recent_calls(now: i64, names: &[(String, String)]) -> Vec<Moment> {
 
 /// The lines of the actions log about an input (a source: `_input.`, `.monitor`)
 fn inputs_only(text: &str) -> String {
-    text.lines()
-        .filter(|l| l.split('\t').nth(1).is_some_and(|c| c.contains("_input.") || c.contains(".monitor")))
-        .map(|l| format!("{l}\n"))
-        .collect()
+    text.lines().filter(|l| l.split('\t').nth(1).is_some_and(|c| c.contains("_input.") || c.contains(".monitor"))).fold(
+        String::with_capacity(text.len()),
+        |mut out, l| {
+            out.push_str(l);
+            out.push('\n');
+            out
+        },
+    )
 }
 
 /// The moments of printing in the last `DAYS` days, newest first: the jobs that printed, were canceled or failed
@@ -268,7 +272,7 @@ fn series(metric: &str) -> (Vec<(i64, f64)>, i64) {
 static THROTTLES: Mutex<Option<(i64, Vec<Moment>)>> = Mutex::new(None);
 
 fn throttles(now: i64) -> Vec<Moment> {
-    let mut cache = THROTTLES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = THROTTLES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((at, w)) = cache.as_ref()
         && now - at < 600
     {
@@ -281,7 +285,7 @@ fn throttles(now: i64) -> Vec<Moment> {
 }
 
 fn name_of(address: &str, names: &[(String, String)]) -> String {
-    names.iter().find(|(a, _)| a.eq_ignore_ascii_case(address)).map(|(_, n)| n.clone()).unwrap_or_else(|| address.into())
+    names.iter().find(|(a, _)| a.eq_ignore_ascii_case(address)).map_or_else(|| address.into(), |(_, n)| n.clone())
 }
 
 /// The domain of an action of the log, by its verb
@@ -305,7 +309,7 @@ pub fn reason(code: i64) -> &'static str {
         5 => msg("the box has too many devices"),
         6 | 7 => msg("the box lost track of this computer"),
         8 => msg("this computer left"),
-        14 | 15 | 16 => msg("the password exchange failed"),
+        14..=16 => msg("the password exchange failed"),
         23 => msg("the box refused the password"),
         34 => msg("too many lost packets"),
         _ => msg("code %1"),
@@ -349,7 +353,7 @@ pub fn from_iwd(lines: &[(i64, String)]) -> Vec<Moment> {
             } else if ssid != last_net {
                 out.push(moment(*t, "join", msg("The Wi-Fi joined %1"), vec![ssid.clone()]));
             }
-            last_net = ssid.clone();
+            last_net.clone_from(&ssid);
         }
     }
     if let Some((t0, w)) = dropped {
@@ -359,7 +363,7 @@ pub fn from_iwd(lines: &[(i64, String)]) -> Vec<Moment> {
 }
 
 /// bluetoothd's lines: its start ("Bluetooth daemon 5.88") and the sound of a device that starts
-/// (".../dev_AA_BB_…/sep1/fd0: fd(39) ready")
+/// (".../`dev_AA_BB`_…/sep1/fd0: fd(39) ready")
 pub fn from_bluetoothd(lines: &[(i64, String)], names: &[(String, String)]) -> Vec<Moment> {
     let mut out: Vec<Moment> = Vec::new();
     for (t, l) in lines.iter().filter(|(_, l)| l.contains("daemon.info:")) {
@@ -380,7 +384,7 @@ pub fn from_bluetoothd(lines: &[(i64, String)], names: &[(String, String)]) -> V
 }
 
 /// The kernel's lines of a Bluetooth input device that connects: "… BLUETOOTH HID v0.05 Keyboard [MX Master] on …"
-/// (two drivers can take the same device one after the other: one moment); the name BlueZ gives when the kernel's
+/// (two drivers can take the same device one after the other: one moment); the name `BlueZ` gives when the kernel's
 /// contains it ("Logitech Wireless Mouse MX Master" → "MX Master")
 pub fn from_kernel(lines: &[(i64, String)], names: &[(String, String)]) -> Vec<Moment> {
     let mut out: Vec<Moment> = Vec::new();
@@ -417,7 +421,7 @@ pub fn from_btlog(lines: &[(i64, String)], names: &[(String, String)]) -> Vec<Mo
         let Some(i) = l.find(" fili-bt: ") else { continue };
         let mut w = l[i + 10..].trim().splitn(3, ' ');
         let (Some(what), Some(addr)) = (w.next(), w.next()) else { continue };
-        let name = w.next().map(str::trim).filter(|n| !n.is_empty()).map(String::from).unwrap_or_else(|| name_of(addr, names));
+        let name = w.next().map(str::trim).filter(|n| !n.is_empty()).map_or_else(|| name_of(addr, names), String::from);
         match what {
             "disconnected" => {
                 lost.retain(|(a, _, _)| a != addr);
@@ -446,7 +450,7 @@ pub fn from_autoconnect(lines: &[(i64, String)], names: &[(String, String)]) -> 
     let mut out = Vec::new();
     // address → (first failure, failures so far)
     let mut failing: Vec<(String, i64, u32)> = Vec::new();
-    let mut flush = |failing: &mut Vec<(String, i64, u32)>, out: &mut Vec<Moment>| {
+    let flush = |failing: &mut Vec<(String, i64, u32)>, out: &mut Vec<Moment>| {
         for (a, t0, n) in failing.drain(..) {
             out.push(moment(
                 t0,
@@ -489,7 +493,7 @@ pub fn from_autoconnect(lines: &[(i64, String)], names: &[(String, String)]) -> 
 /// Newest first, the window kept, at most `MAX`
 pub fn merge(mut all: Vec<Moment>, since: i64) -> Vec<Moment> {
     all.retain(|m| m.t >= since);
-    all.sort_by(|a, b| b.t.cmp(&a.t));
+    all.sort_by_key(|a| std::cmp::Reverse(a.t));
     all.truncate(MAX);
     all
 }
@@ -578,7 +582,7 @@ pub fn duration(secs: i64) -> String {
 static WAKES: Mutex<Option<(i64, Vec<Moment>)>> = Mutex::new(None);
 
 fn wakes(now: i64) -> Vec<Moment> {
-    let mut cache = WAKES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = WAKES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((at, w)) = cache.as_ref()
         && now - at < 600
     {

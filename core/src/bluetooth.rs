@@ -1,7 +1,7 @@
 //! The Bluetooth as a diagram: Sound (for a headset: its profile, its codec, what plays) → Devices → Controller. A device
 //! works when its controller works, so a broken controller is the cause and every device only waits for it.
 //!
-//! Read without root: BlueZ on the system bus (busctl), /sys/class/rfkill, the sound graph (pw-dump) for the headsets,
+//! Read without root: `BlueZ` on the system bus (busctl), /sys/class/rfkill, the sound graph (pw-dump) for the headsets,
 //! and the log of the sound guard for the Bluetooth sound that broke off (`Failure in Bluetooth audio transport`).
 //!
 //! `diagnose` is a pure function of `Bt`: the tests build broken states by hand.
@@ -42,7 +42,7 @@ pub struct Device {
     /// AA:BB:CC:DD:EE:FF
     pub address: String,
     pub name: String,
-    /// The freedesktop icon BlueZ gives: audio-headset, input-keyboard, input-mouse…
+    /// The freedesktop icon `BlueZ` gives: audio-headset, input-keyboard, input-mouse…
     pub icon: String,
     pub paired: bool,
     pub connected: bool,
@@ -53,7 +53,7 @@ pub struct Device {
     pub uuids: Vec<String>,
 }
 
-/// A Bluetooth sound card of PipeWire
+/// A Bluetooth sound card of `PipeWire`
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Audio {
     pub address: String,
@@ -176,7 +176,7 @@ pub fn audio_of(g: &Graph) -> Vec<Audio> {
     out
 }
 
-/// "Failure in Bluetooth audio transport /org/bluez/hci0/dev_00_1A_7D_DA_71_13/sep1/fd0": (00:1A:7D:DA:71:13, time)
+/// "Failure in Bluetooth audio transport /`org/bluez/hci0/dev_00_1A_7D_DA_71_13/sep1/fd0"`: (00:1A:7D:DA:71:13, time)
 pub fn breaks(lines: &[crate::stack::LogLine]) -> Vec<(String, i64)> {
     lines
         .iter()
@@ -280,12 +280,14 @@ fn connect(d: &Device) -> Action {
 
 pub fn diagnose(b: &Bt) -> Report {
     let mut findings = findings(b);
-    findings.sort_by_key(|f| if f.state == State::Error { 0 } else { 1 });
+    findings.sort_by_key(|f| i32::from(f.state != State::Error));
     let mut d = diagram(b, &findings);
     offer(b, &mut d, &findings);
     Report { diagram: d, inputs: None, findings }
 }
 
+// one block per finding, in the order they are reported
+#[allow(clippy::too_many_lines)]
 fn findings(b: &Bt) -> Vec<Finding> {
     let mut out = Vec::new();
     let ctl = Some(id("controller"));
@@ -377,21 +379,20 @@ fn findings(b: &Bt) -> Vec<Finding> {
     }
     for d in b.devices.iter().filter(|d| d.connected) {
         let name = name_of(d);
-        if is_audio(d) {
-            if let Some(audio) = &b.audio {
-                if !audio.iter().any(|a| a.address.eq_ignore_ascii_case(&d.address)) {
-                    out.push(finding(
-                        &format!("bt-no-sound:{}", d.address),
-                        "bt-no-sound",
-                        State::Error,
-                        Some(dev_id(d)),
-                        msg("%1 is connected but the sound does not see it: nothing can play through it."),
-                        &[name.clone()],
-                        Some(reconnect(d)),
-                    ));
-                    continue;
-                }
-            }
+        if is_audio(d)
+            && let Some(audio) = &b.audio
+            && !audio.iter().any(|a| a.address.eq_ignore_ascii_case(&d.address))
+        {
+            out.push(finding(
+                &format!("bt-no-sound:{}", d.address),
+                "bt-no-sound",
+                State::Error,
+                Some(dev_id(d)),
+                msg("%1 is connected but the sound does not see it: nothing can play through it."),
+                std::slice::from_ref(&name),
+                Some(reconnect(d)),
+            ));
+            continue;
         }
         let n = b.breaks.iter().filter(|(a, t)| a.eq_ignore_ascii_case(&d.address) && b.now - t < BREAKS_WINDOW).count();
         if n > 0 {
@@ -434,6 +435,8 @@ fn word_of(kind: &str) -> &'static str {
     }
 }
 
+// builds the whole diagram, column by column
+#[allow(clippy::too_many_lines)]
 fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges = Vec::new();
@@ -560,11 +563,11 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
     // A finding marks its box; a broken controller leaves every device waiting
     for f in findings {
         let Some(nid) = &f.node else { continue };
-        if let Some(x) = nodes.iter_mut().find(|x| &x.id == nid) {
-            if x.state != State::Error {
-                x.state = f.state;
-                x.word = word_of(&f.kind).into();
-            }
+        if let Some(x) = nodes.iter_mut().find(|x| &x.id == nid)
+            && x.state != State::Error
+        {
+            x.state = f.state;
+            x.word = word_of(&f.kind).into();
         }
     }
     if findings.iter().any(|f| f.state == State::Error && f.node.as_deref() == Some(id("controller").as_str())) {
@@ -573,7 +576,7 @@ fn diagram(b: &Bt, findings: &[Finding]) -> Diagram {
             x.word = msg("waiting").into();
         }
     }
-    let state_of = |i: &str| nodes.iter().find(|x| x.id == i).map(|x| x.state).unwrap_or(State::Idle);
+    let state_of = |i: &str| nodes.iter().find(|x| x.id == i).map_or(State::Idle, |x| x.state);
     for e in &mut edges {
         e.state = match (state_of(&e.from), state_of(&e.to)) {
             (State::Error, _) | (_, State::Error) => State::Error,
@@ -632,7 +635,7 @@ fn offer(b: &Bt, d: &mut Diagram, findings: &[Finding]) {
         } else if let Some(dev) = shown(b).into_iter().find(|dv| sound_id(dv) == x.id) {
             let audio = b.audio.as_ref().and_then(|v| v.iter().find(|a| a.address.eq_ignore_ascii_case(&dev.address)));
             for (index, name, available) in audio.map(|a| a.others.clone()).unwrap_or_default() {
-                let card = audio.map(|a| a.card).unwrap_or(0);
+                let card = audio.map_or(0, |a| a.card);
                 let a = act(
                     "set-profile",
                     &[card.to_string(), index.to_string()],

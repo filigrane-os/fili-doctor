@@ -66,7 +66,7 @@ mod tests {
     #[test]
     fn every_icon_named_is_in_the_kit() {
         let kit = fs::read_to_string(std::path::Path::new(env!("FILI_UI_THEME_QML")).with_file_name("FiliIcon.qml")).unwrap();
-        let mut names: Vec<String> = fili_doctor::sound::ICONS.iter().map(|s| s.to_string()).collect();
+        let mut names: Vec<String> = fili_doctor::sound::ICONS.iter().map(std::string::ToString::to_string).collect();
         let qml = all_qml();
         for key in ["name: \"", "iconName: \""] {
             for (i, _) in qml.match_indices(key) {

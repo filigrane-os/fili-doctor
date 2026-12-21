@@ -2,11 +2,14 @@
 //! battery), what the processor may draw (its power limit, its energy preference), what it does with it (its speed, its
 //! load, the program that keeps it busy), how hot it gets and how the fans answer.
 //!
-//! Read without root from /sys: power_supply, powercap (Intel RAPL), hwmon (temperatures, fans), cpufreq,
-//! thermal_throttle, suspend_stats; /proc for the load. The load and the time spent slowed down are differences between
+//! Read without root from /sys: `power_supply`, powercap (Intel RAPL), hwmon (temperatures, fans), cpufreq,
+//! `thermal_throttle`, `suspend_stats`; /proc for the load. The load and the time spent slowed down are differences between
 //! two reads: the first check samples for half a second, the next ones compare with the previous check.
 //!
 //! `diagnose` is a pure function of `Power`: the tests build broken states by hand.
+// Readings in watts, percentages and kHz: far from the limits of the float and integer casts below
+#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+
 use crate::model::{Action, Column, Diagram, Finding, Node, Part, Report, Service, State, part};
 use crate::sound::{act, blocked, edge, finding, msg, node};
 use std::collections::HashMap;
@@ -46,7 +49,7 @@ pub struct Battery {
     pub model: String,
     /// Watts going in or out, when the battery says
     pub watts: Option<f64>,
-    /// The charge stops at this % (charge_control_end_threshold)
+    /// The charge stops at this % (`charge_control_end_threshold`)
     pub limit: Option<i64>,
 }
 
@@ -81,12 +84,12 @@ pub struct Fan {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Power {
-    /// The charger: None when this computer has none (a desktop has no power_supply at all)
+    /// The charger: None when this computer has none (a desktop has no `power_supply` at all)
     pub mains: Option<bool>,
     pub battery: Option<Battery>,
     pub limits: Option<Limits>,
     pub governor: String,
-    /// Energy performance preference: "balance_performance"
+    /// Energy performance preference: "`balance_performance`"
     pub epp: String,
     pub driver: String,
     pub turbo: Option<bool>,
@@ -151,7 +154,8 @@ fn sample() -> Sample {
         at: Instant::now(),
         total,
         idle,
-        throttle_ms: int("/sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_total_time_ms").map(|v| v as u64),
+        throttle_ms: int("/sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_total_time_ms")
+            .and_then(|v| u64::try_from(v).ok()),
         procs,
     }
 }
@@ -174,7 +178,7 @@ fn proc_name(pid: u32) -> String {
 fn mine(pid: u32) -> bool {
     use std::os::unix::fs::MetadataExt;
     // SAFETY: getuid has no failure mode
-    fs::metadata(format!("/proc/{pid}")).is_ok_and(|m| m.uid() == unsafe { libc::getuid() })
+    fs::metadata(format!("/proc/{pid}")).is_ok_and(|m| m.uid() == crate::sys::uid())
 }
 
 impl Power {
@@ -326,7 +330,7 @@ impl Power {
 
     fn read_changes(&mut self) {
         let now = sample();
-        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let before = match last.take() {
             Some(b) if b.at.elapsed() >= Duration::from_millis(300) && b.at.elapsed() < Duration::from_secs(120) => b,
             _ => {
@@ -351,8 +355,7 @@ impl Power {
         if let (Some(x), Some(y)) = (a.throttle_ms, b.throttle_ms) {
             self.throttle = Some((y.saturating_sub(x) as f64 / 1000.0 / secs).min(1.0));
         }
-        // SAFETY: sysconf has no failure mode for this name
-        let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+        let hz = crate::sys::clock_ticks() as f64;
         let top = b
             .procs
             .iter()
@@ -417,7 +420,7 @@ fn degrees(t: f64) -> String {
     format!("{t:.0} °C")
 }
 
-/// The energy preference (or the governor) as words: "balance_performance" → "balanced, fast"
+/// The energy preference (or the governor) as words: "`balance_performance`" → "balanced, fast"
 fn words(s: &str) -> Part {
     let known = match s {
         "performance" => msg("fastest"),
@@ -462,7 +465,7 @@ fn quit(b: &Busy) -> Action {
 
 pub fn diagnose(p: &Power) -> Report {
     let mut findings = findings(p);
-    findings.sort_by_key(|f| if f.state == State::Error { 0 } else { 1 });
+    findings.sort_by_key(|f| i32::from(f.state != State::Error));
     let mut d = diagram(p, &findings);
     offer(p, &mut d, &findings);
     Report { diagram: d, inputs: None, findings }
@@ -476,6 +479,8 @@ fn throttling(p: &Power) -> bool {
     p.throttle.is_some_and(|t| t >= THROTTLE_SHARE)
 }
 
+// one block per finding, in the order they are reported
+#[allow(clippy::too_many_lines)]
 fn findings(p: &Power) -> Vec<Finding> {
     let mut out = Vec::new();
     // Slowed down: the symptom everyone feels (sound that skips, a slow computer)
@@ -657,6 +662,8 @@ fn battery_word(status: &str) -> &'static str {
     }
 }
 
+// builds the whole diagram, column by column
+#[allow(clippy::too_many_lines)]
 fn diagram(p: &Power, findings: &[Finding]) -> Diagram {
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges = Vec::new();
@@ -798,9 +805,9 @@ fn diagram(p: &Power, findings: &[Finding]) -> Diagram {
     let many = p.fans.len() > 1;
     for (i, f) in p.fans.iter().enumerate() {
         let title = if f.label.parse::<u32>().is_ok() {
-            if many { part(msg("Fan %1"), &[f.label.clone()]) } else { part(msg("Fan"), &[]) }
+            if many { part(msg("Fan %1"), std::slice::from_ref(&f.label)) } else { part(msg("Fan"), &[]) }
         } else {
-            part("%1", &[f.label.clone()])
+            part("%1", std::slice::from_ref(&f.label))
         };
         let mut n =
             node(fan_id(i), "cooling", String::new(), String::new(), if f.rpm > 0 { State::Ok } else { State::Idle }, "", "fan");
@@ -836,7 +843,7 @@ fn diagram(p: &Power, findings: &[Finding]) -> Diagram {
             x.word = word_of(&f.kind).into();
         }
     }
-    let state_of = |i: &str| nodes.iter().find(|x| x.id == i).map(|x| x.state).unwrap_or(State::Idle);
+    let state_of = |i: &str| nodes.iter().find(|x| x.id == i).map_or(State::Idle, |x| x.state);
     for e in &mut edges {
         e.state = match (state_of(&e.from), state_of(&e.to)) {
             (State::Error, _) | (_, State::Error) => State::Error,
