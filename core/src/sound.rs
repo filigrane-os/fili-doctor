@@ -29,8 +29,8 @@ pub struct Sound<'a> {
     effects: Vec<(&'a PwNode, Option<&'a PwNode>)>,
 }
 
-/// A fresh check of the live system. With PipeWire itself down the report says so (an empty graph); an error only when
-/// pw-dump fails while PipeWire runs.
+/// A fresh check of the live system. With `PipeWire` itself down the report says so (an empty graph); an error only when
+/// pw-dump fails while `PipeWire` runs.
 pub fn check() -> Result<Report, String> {
     check_named().map(|(r, _)| r)
 }
@@ -50,7 +50,7 @@ pub fn check_named() -> Result<(Report, Vec<(String, String)>), String> {
 pub fn diagnose(g: &Graph, s: &Stack) -> Report {
     let sound = Sound::new(g, s);
     let mut findings = sound.findings();
-    findings.sort_by_key(|f| if f.state == State::Error { 0 } else { 1 });
+    findings.sort_by_key(|f| i32::from(f.state != State::Error));
     let mut diagrams = vec![sound.outputs(&findings), sound.inputs()];
     for d in &mut diagrams {
         mark(d, &findings);
@@ -63,12 +63,12 @@ pub fn diagnose(g: &Graph, s: &Stack) -> Report {
 // A node that a finding is about takes the finding's state, unless it is already worse
 fn mark(d: &mut Diagram, findings: &[Finding]) {
     for f in findings {
-        if let Some(n) = d.nodes.iter_mut().find(|n| Some(&n.id) == f.node.as_ref()) {
-            if n.state != State::Error {
-                n.state = f.state;
-                if n.word.is_empty() || f.state == State::Error {
-                    n.word = word_of(&f.kind).to_string();
-                }
+        if let Some(n) = d.nodes.iter_mut().find(|n| Some(&n.id) == f.node.as_ref())
+            && n.state != State::Error
+        {
+            n.state = f.state;
+            if n.word.is_empty() || f.state == State::Error {
+                n.word = word_of(&f.kind).to_string();
             }
         }
     }
@@ -96,7 +96,7 @@ fn card_id(d: &PwDevice) -> String {
     format!("card:{}", d.id)
 }
 
-/// Every icon a card can have: names of FiliIcon in the fili-ui kit (the window checks they exist there)
+/// Every icon a card can have: names of `FiliIcon` in the fili-ui kit (the window checks they exist there)
 pub const ICONS: &[&str] = &[
     "grid",
     "branch",
@@ -307,11 +307,11 @@ impl<'a> Sound<'a> {
         }
     }
 
-    fn title(&self, n: &PwNode) -> String {
+    fn title(n: &PwNode) -> String {
         if n.is_output_stream() || n.is_input_stream() {
             return app_title(n);
         }
-        if !n.description.is_empty() { n.description.clone() } else { n.name.clone() }
+        if n.description.is_empty() { n.name.clone() } else { n.description.clone() }
     }
 
     fn services(&self) -> Vec<crate::model::Service> {
@@ -343,6 +343,8 @@ impl<'a> Sound<'a> {
                 || p.is_some_and(|p| p.stop_pending || p.state == 'Z' || p.state == 'T'))
     }
 
+    // one column of the diagram per pass over the graph (g), its nodes and edges
+    #[allow(clippy::many_single_char_names, clippy::too_many_lines)]
     pub fn outputs(&self, findings: &[Finding]) -> Diagram {
         let g = self.g;
         let cols = [
@@ -373,7 +375,7 @@ impl<'a> Sound<'a> {
             let playing = s.state == "running" && s.prop("pulse.corked") != "true";
             let (state, word) = if playing { (State::Ok, "") } else { (State::Idle, msg("paused")) };
             let sub = if playing { msg("playing") } else { msg("not playing") };
-            let mut n = node(nid(s), "apps", self.title(s), sub.into(), state, word, "grid");
+            let mut n = node(nid(s), "apps", Self::title(s), sub.into(), state, word, "grid");
             n.details = details(s);
             push(&mut d, &mut shown, n);
             let targets = g.targets(s.id);
@@ -407,7 +409,7 @@ impl<'a> Sound<'a> {
         let def = g.by_name(&g.default_sink);
         let (state, sub) = match def {
             None => (State::Error, msg("none").to_string()),
-            Some(n) => (if n.is_virtual_sink() || n.is_silent() { State::Warning } else { State::Ok }, self.title(n)),
+            Some(n) => (if n.is_virtual_sink() || n.is_silent() { State::Warning } else { State::Ok }, Self::title(n)),
         };
         let mut r = node("routing:default".into(), "routing", msg("Default output").into(), sub, state, "", "branch");
         r.details = vec![
@@ -428,7 +430,7 @@ impl<'a> Sound<'a> {
             let mut n = node(
                 nid(e),
                 "effects",
-                self.title(e),
+                Self::title(e),
                 msg("sound effects").into(),
                 if running { State::Ok } else { State::Idle },
                 "",
@@ -444,27 +446,26 @@ impl<'a> Sound<'a> {
             let want = o.prop("target.object");
             let targets = g.targets(o.id);
             for t in &targets {
-                match g.node(*t) {
-                    Some(tn) => d.edges.push(edge(&nid(e), &nid(tn), State::Ok, "")),
-                    None => {
-                        // Hidden behind the effect (hide-parent): drawn from the name the effect targets
-                        let hid = format!("hidden:{want}");
-                        let mut h = node(
-                            hid.clone(),
-                            "outputs",
-                            self.plain_output(want),
-                            msg("behind its effects").into(),
-                            State::Ok,
-                            "",
-                            "speaker",
-                        );
-                        h.details = vec![("PipeWire id".into(), t.to_string()), ("node.name".into(), want.into())];
-                        push(&mut d, &mut shown, h);
-                        d.edges.push(edge(&nid(e), &hid, State::Ok, ""));
-                        if let Some(c) = self.card_by_name(want) {
-                            d.edges.push(edge(&hid, &card_id(c), State::Ok, ""));
-                            cards.insert(c.id);
-                        }
+                if let Some(tn) = g.node(*t) {
+                    d.edges.push(edge(&nid(e), &nid(tn), State::Ok, ""));
+                } else {
+                    // Hidden behind the effect (hide-parent): drawn from the name the effect targets
+                    let hid = format!("hidden:{want}");
+                    let mut h = node(
+                        hid.clone(),
+                        "outputs",
+                        self.plain_output(want),
+                        msg("behind its effects").into(),
+                        State::Ok,
+                        "",
+                        "speaker",
+                    );
+                    h.details = vec![("PipeWire id".into(), t.to_string()), ("node.name".into(), want.into())];
+                    push(&mut d, &mut shown, h);
+                    d.edges.push(edge(&nid(e), &hid, State::Ok, ""));
+                    if let Some(c) = self.card_by_name(want) {
+                        d.edges.push(edge(&hid, &card_id(c), State::Ok, ""));
+                        cards.insert(c.id);
                     }
                 }
             }
@@ -515,7 +516,7 @@ impl<'a> Sound<'a> {
             } else {
                 "speaker"
             };
-            let mut n = node(nid(o), "outputs", self.title(o), sub.into(), state, word, icon);
+            let mut n = node(nid(o), "outputs", Self::title(o), sub.into(), state, word, icon);
             n.details = details(o);
             push(&mut d, &mut shown, n);
             if let Some(c) = self.sink_card(o) {
@@ -574,7 +575,7 @@ impl<'a> Sound<'a> {
         };
         let mut cards = BTreeSet::new();
         for s in g.nodes.iter().filter(|n| n.is_input_stream()) {
-            let mut n = node(nid(s), "apps", self.title(s), msg("recording").into(), State::Ok, "", "grid");
+            let mut n = node(nid(s), "apps", Self::title(s), msg("recording").into(), State::Ok, "", "grid");
             n.details = details(s);
             d.nodes.push(n);
             for t in g.sources_of(s.id) {
@@ -584,7 +585,7 @@ impl<'a> Sound<'a> {
         for m in g.nodes.iter().filter(|n| n.is_source()) {
             let sub = if g.default_source == m.name { msg("default input") } else { "" };
             let (state, word) = if m.is_silent() { (State::Warning, msg("muted")) } else { (State::Ok, "") };
-            let mut n = node(nid(m), "inputs", self.title(m), sub.into(), state, word, "mic");
+            let mut n = node(nid(m), "inputs", Self::title(m), sub.into(), state, word, "mic");
             n.details = details(m);
             d.nodes.push(n);
             if let Some(c) = self.sink_card(m) {
@@ -622,7 +623,7 @@ impl<'a> Sound<'a> {
         out
     }
 
-    fn restart(&self) -> Action {
+    fn restart() -> Action {
         Action {
             verb: "restart-sound".into(),
             args: Vec::new(),
@@ -645,7 +646,7 @@ impl<'a> Sound<'a> {
                 None,
                 msg("The sound manager (WirePlumber) is not running: no card, no volume."),
                 &[],
-                Some(self.restart()),
+                Some(Self::restart()),
             ));
         } else if self.wireplumber_stuck() {
             let why = if self.s.wireplumber_answers == Some(false) {
@@ -660,7 +661,7 @@ impl<'a> Sound<'a> {
                 None,
                 msg("The sound manager (WirePlumber) is stuck: it %1."),
                 &[why.into()],
-                Some(self.restart()),
+                Some(Self::restart()),
             ));
         }
         // Two stacks for one user: a test or a second session grabbed the cards
@@ -697,9 +698,9 @@ impl<'a> Sound<'a> {
         let switch = |b: &PwNode| Action {
             verb: "set-default".into(),
             args: vec![b.name.clone()],
-            label: fill(msg("Play through %1"), &[self.title(b)]),
+            label: fill(msg("Play through %1"), &[Self::title(b)]),
             label_template: "Play through %1".into(),
-            label_args: vec![self.title(b)],
+            label_args: vec![Self::title(b)],
             interrupts: String::new(),
             root: false,
             ..Default::default()
@@ -723,7 +724,7 @@ impl<'a> Sound<'a> {
                     State::Error,
                     Some(nid(n)),
                     msg("The default output, %1, is virtual: what plays there reaches no speaker."),
-                    &[self.title(n)],
+                    &[Self::title(n)],
                     best.map(switch),
                 ));
             }
@@ -731,9 +732,9 @@ impl<'a> Sound<'a> {
                 let unmute = Action {
                     verb: "unmute".into(),
                     args: vec![n.name.clone()],
-                    label: fill(msg("Turn on the sound of %1"), &[self.title(n)]),
+                    label: fill(msg("Turn on the sound of %1"), &[Self::title(n)]),
                     label_template: "Turn on the sound of %1".into(),
-                    label_args: vec![self.title(n)],
+                    label_args: vec![Self::title(n)],
                     interrupts: String::new(),
                     root: false,
                     ..Default::default()
@@ -749,7 +750,7 @@ impl<'a> Sound<'a> {
                     State::Warning,
                     Some(nid(n)),
                     t,
-                    &[self.title(n)],
+                    &[Self::title(n)],
                     Some(unmute),
                 ));
             }
@@ -768,7 +769,7 @@ impl<'a> Sound<'a> {
             let Some(sink) = self.g.nodes.iter().find(|n| n.is_sink() && !core.is_empty() && n.name.contains(&core)) else {
                 continue;
             };
-            let label = if r.description.is_empty() { self.title(sink) } else { r.description.clone() };
+            let label = if r.description.is_empty() { Self::title(sink) } else { r.description.clone() };
             let (t, args) = if matches(&r.pattern, &sink.name) {
                 (msg("The sound effects of %1 did not load: it plays without them."), vec![label])
             } else {
@@ -784,7 +785,7 @@ impl<'a> Sound<'a> {
                 Some(nid(sink)),
                 t,
                 &args,
-                Some(self.restart()),
+                Some(Self::restart()),
             ));
         }
     }
@@ -803,8 +804,8 @@ impl<'a> Sound<'a> {
                     State::Error,
                     Some(nid(e)),
                     msg("The effects %1 send their sound to %2, which no longer exists."),
-                    &[self.title(e), self.plain_output(want)],
-                    Some(self.restart()),
+                    &[Self::title(e), self.plain_output(want)],
+                    Some(Self::restart()),
                 ));
                 continue;
             }
@@ -812,9 +813,9 @@ impl<'a> Sound<'a> {
             let action = dest.map(|d| Action {
                 verb: "move-stream".into(),
                 args: vec![s.id.to_string(), d.name.clone()],
-                label: fill(msg("Send %1 to %2"), &[self.title(s), self.title(d)]),
+                label: fill(msg("Send %1 to %2"), &[Self::title(s), Self::title(d)]),
                 label_template: "Send %1 to %2".into(),
-                label_args: vec![self.title(s), self.title(d)],
+                label_args: vec![Self::title(s), Self::title(d)],
                 interrupts: String::new(),
                 root: false,
                 ..Default::default()
@@ -825,7 +826,7 @@ impl<'a> Sound<'a> {
                 State::Error,
                 Some(nid(s)),
                 msg("%1 plays to an output that no longer exists (%2)."),
-                &[self.title(s), self.plain_output(want)],
+                &[Self::title(s), self.plain_output(want)],
                 action,
             ));
         }
@@ -850,7 +851,7 @@ impl<'a> Sound<'a> {
                     Action {
                         verb: "stop-process".into(),
                         args: vec![h.pid.to_string()],
-                        label: fill(msg("Stop %1"), &[h.program.clone()]),
+                        label: fill(msg("Stop %1"), std::slice::from_ref(&h.program)),
                         label_template: "Stop %1".into(),
                         label_args: vec![h.program.clone()],
                         interrupts: msg("Sound may stop for a moment.").into(),
@@ -858,7 +859,7 @@ impl<'a> Sound<'a> {
                         ..Default::default()
                     },
                 ),
-                None => (msg("A sound card was busy %1 min ago: another program held it."), vec![mins], self.restart()),
+                None => (msg("A sound card was busy %1 min ago: another program held it."), vec![mins], Self::restart()),
             };
             out.push(finding("card-busy", "card-busy", State::Error, None, t, &args, Some(action)));
         }
@@ -876,7 +877,7 @@ impl<'a> Sound<'a> {
             let action = Action {
                 verb: "set-profile".into(),
                 args: vec![c.id.to_string(), b.index.to_string()],
-                label: fill(msg("Turn on %1"), &[c.description.clone()]),
+                label: fill(msg("Turn on %1"), std::slice::from_ref(&c.description)),
                 label_template: "Turn on %1".into(),
                 label_args: vec![c.description.clone()],
                 interrupts: String::new(),
@@ -889,7 +890,7 @@ impl<'a> Sound<'a> {
                 State::Warning,
                 Some(card_id(c)),
                 msg("The sound card %1 is turned off (profile \"off\")."),
-                &[c.description.clone()],
+                std::slice::from_ref(&c.description),
                 Some(action),
             ));
         }
@@ -907,7 +908,7 @@ impl<'a> Sound<'a> {
                 .nodes
                 .iter()
                 .filter(|n| n.is_source() && n.device_id() == Some(c.id))
-                .any(|m| g.targets(m.id).iter().any(|t| g.node(*t).is_some_and(|n| n.is_input_stream())));
+                .any(|m| g.targets(m.id).iter().any(|t| g.node(*t).is_some_and(super::pw::PwNode::is_input_stream)));
             if recording {
                 continue;
             }
@@ -928,7 +929,7 @@ impl<'a> Sound<'a> {
                 State::Warning,
                 Some(card_id(c)),
                 msg("%1 is in call mode (low quality) while nothing records from it."),
-                &[c.description.clone()],
+                std::slice::from_ref(&c.description),
                 action,
             ));
         }
@@ -947,9 +948,9 @@ impl<'a> Sound<'a> {
             let action = current.map(|c| Action {
                 verb: "forget-output".into(),
                 args: vec![configured.clone(), c.name.clone()],
-                label: fill(msg("Forget it, keep %1"), &[self.title(c)]),
+                label: fill(msg("Forget it, keep %1"), &[Self::title(c)]),
                 label_template: "Forget it, keep %1".into(),
-                label_args: vec![self.title(c)],
+                label_args: vec![Self::title(c)],
                 interrupts: String::new(),
                 root: false,
                 ..Default::default()
@@ -971,7 +972,7 @@ impl<'a> Sound<'a> {
             let action = (!module.is_empty()).then(|| Action {
                 verb: "remove-output".into(),
                 args: vec![n.name.clone()],
-                label: fill(msg("Remove %1"), &[n.name.clone()]),
+                label: fill(msg("Remove %1"), std::slice::from_ref(&n.name)),
                 label_template: "Remove %1".into(),
                 label_args: vec![n.name.clone()],
                 interrupts: String::new(),
@@ -984,7 +985,7 @@ impl<'a> Sound<'a> {
                 State::Warning,
                 Some(nid(n)),
                 msg("The virtual output %1 (\"%2\") is still there and remembered: it becomes the default if your output goes away."),
-                &[n.name.clone(), self.title(n)],
+                &[n.name.clone(), Self::title(n)],
                 action,
             ));
         }
@@ -1040,7 +1041,7 @@ pub(crate) fn blocked(mut a: Action, template: &'static str, args: &[String]) ->
 fn service_of(f: &Finding) -> &str {
     match f.kind.as_str() {
         "wireplumber-stopped" | "wireplumber-stuck" => "wireplumber",
-        "twice" => f.id.split_once(':').map(|(_, s)| s).unwrap_or(""),
+        "twice" => f.id.split_once(':').map_or("", |(_, s)| s),
         "card-busy" => "pipewire",
         _ => "",
     }
@@ -1074,12 +1075,14 @@ impl Sound<'_> {
         for s in &mut d.services {
             s.actions = findings.iter().filter(|f| service_of(f) == s.name).filter_map(|f| f.action.clone()).collect();
             if s.name == "wireplumber" && !s.actions.iter().any(|a| a.verb == "restart-sound") {
-                s.actions.push(self.restart());
+                s.actions.push(Self::restart());
             }
         }
     }
 
     // What a card offers by what it is, whatever is wrong
+    // one block per kind of node, each with its own actions
+    #[allow(clippy::too_many_lines)]
     fn offered(&self, n: &Node) -> Vec<Action> {
         let g = self.g;
         let mut out = Vec::new();
@@ -1088,16 +1091,16 @@ impl Sound<'_> {
         match (n.column.as_str(), pw) {
             ("apps", Some(s)) if s.is_output_stream() => {
                 let now: Vec<u32> = g.targets(s.id);
-                let title = self.title(s);
+                let title = Self::title(s);
                 let mut any = false;
                 for o in self.effects.iter().map(|(e, _)| *e).chain(real.iter().copied()) {
                     if now.contains(&o.id) || self.effect_hides(o) {
                         continue;
                     }
                     any = true;
-                    let a = act("move-stream", &[s.id.to_string(), o.name.clone()], msg("Send to %1"), &[self.title(o)], "");
+                    let a = act("move-stream", &[s.id.to_string(), o.name.clone()], msg("Send to %1"), &[Self::title(o)], "");
                     out.push(if self.unplugged(o) {
-                        blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[self.title(o)])
+                        blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[Self::title(o)])
                     } else {
                         a
                     });
@@ -1115,11 +1118,11 @@ impl Sound<'_> {
                     if self.effect_hides(o) {
                         continue;
                     }
-                    let a = act("set-default", &[o.name.clone()], msg("Play through %1"), &[self.title(o)], "");
+                    let a = act("set-default", std::slice::from_ref(&o.name), msg("Play through %1"), &[Self::title(o)], "");
                     out.push(if g.default_sink == o.name {
-                        blocked(a, msg("%1 is already the default output."), &[self.title(o)])
+                        blocked(a, msg("%1 is already the default output."), &[Self::title(o)])
                     } else if self.unplugged(o) {
-                        blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[self.title(o)])
+                        blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[Self::title(o)])
                     } else {
                         a
                     });
@@ -1127,9 +1130,9 @@ impl Sound<'_> {
             }
             ("effects", Some(e)) => {
                 out.push(self.make_default(e));
-                let mut r = self.restart();
+                let mut r = Self::restart();
                 r.label = msg("Load the effects again").into();
-                r.label_template = r.label.clone();
+                r.label_template.clone_from(&r.label);
                 out.push(r);
             }
             ("outputs", Some(o)) => {
@@ -1137,18 +1140,18 @@ impl Sound<'_> {
                     out.push(blocked(
                         act("set-default", &[], msg("Play through this output"), &[], ""),
                         msg("It plays through its sound effects: choose %1 instead."),
-                        &[self.title(e)],
+                        &[Self::title(e)],
                     ));
                 } else {
                     out.push(self.make_default(o));
                 }
                 if o.is_silent() {
-                    out.push(act("unmute", &[o.name.clone()], msg("Turn the sound on"), &[], ""));
+                    out.push(act("unmute", std::slice::from_ref(&o.name), msg("Turn the sound on"), &[], ""));
                 }
                 if o.is_virtual_sink() {
                     let a = act(
                         "remove-output",
-                        &[o.name.clone()],
+                        std::slice::from_ref(&o.name),
                         msg("Remove this virtual output"),
                         &[],
                         msg("Applications that play to it go to the default output."),
@@ -1165,19 +1168,19 @@ impl Sound<'_> {
                     out.push(blocked(
                         act("set-default", &[], msg("Play through this output"), &[], ""),
                         msg("It plays through its sound effects: choose %1 instead."),
-                        &[self.title(e)],
+                        &[Self::title(e)],
                     ));
                 }
             }
             ("inputs", Some(m)) => {
-                let a = act("set-default", &[m.name.clone()], msg("Record from this input"), &[], "");
+                let a = act("set-default", std::slice::from_ref(&m.name), msg("Record from this input"), &[], "");
                 out.push(if g.default_source == m.name {
-                    blocked(a, msg("%1 is already the default input."), &[self.title(m)])
+                    blocked(a, msg("%1 is already the default input."), &[Self::title(m)])
                 } else {
                     a
                 });
                 if m.is_silent() {
-                    out.push(act("unmute", &[m.name.clone()], msg("Turn the sound on"), &[], ""));
+                    out.push(act("unmute", std::slice::from_ref(&m.name), msg("Turn the sound on"), &[], ""));
                 }
             }
             ("cards", None) => {
@@ -1194,7 +1197,7 @@ impl Sound<'_> {
                             "set-profile",
                             &[c.id.to_string(), p.index.to_string()],
                             msg("Turn off %1"),
-                            &[c.description.clone()],
+                            std::slice::from_ref(&c.description),
                             msg("Sound through this card stops."),
                         ));
                     } else if p.sinks + p.sources > 0 {
@@ -1202,7 +1205,7 @@ impl Sound<'_> {
                             "set-profile",
                             &[c.id.to_string(), p.index.to_string()],
                             msg("Use %1"),
-                            &[name.clone()],
+                            std::slice::from_ref(&name),
                             msg("Sound through this card stops for a moment."),
                         );
                         out.push(if p.available == "no" {
@@ -1216,7 +1219,7 @@ impl Sound<'_> {
             }
             ("devices", None) if n.word == msg("unplugged") => {
                 out.push(blocked(
-                    act("set-default", &[], msg("Play through %1"), &[n.title.clone()], ""),
+                    act("set-default", &[], msg("Play through %1"), std::slice::from_ref(&n.title), ""),
                     msg("Nothing is plugged in here: plug in headphones or speakers first."),
                     &[],
                 ));
@@ -1228,13 +1231,13 @@ impl Sound<'_> {
 
     // "Play through this output", greyed when it already is the default or nothing is plugged into it
     fn make_default(&self, o: &PwNode) -> Action {
-        let a = act("set-default", &[o.name.clone()], msg("Play through this output"), &[], "");
+        let a = act("set-default", std::slice::from_ref(&o.name), msg("Play through this output"), &[], "");
         if o.is_virtual_sink() {
-            blocked(a, msg("%1 is virtual: no sound comes out of it. Choose a real output."), &[self.title(o)])
+            blocked(a, msg("%1 is virtual: no sound comes out of it. Choose a real output."), &[Self::title(o)])
         } else if self.g.default_sink == o.name {
-            blocked(a, msg("%1 is already the default output."), &[self.title(o)])
+            blocked(a, msg("%1 is already the default output."), &[Self::title(o)])
         } else if self.unplugged(o) {
-            blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[self.title(o)])
+            blocked(a, msg("Nothing is plugged into %1: plug it in first."), &[Self::title(o)])
         } else {
             a
         }
@@ -1255,16 +1258,16 @@ impl Sound<'_> {
     }
 }
 
-/// A node name WirePlumber deduplicated: "…__sink.9"
+/// A node name `WirePlumber` deduplicated: "…__sink.9"
 fn renamed(name: &str) -> bool {
     name.rsplit_once('.')
         .is_some_and(|(head, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && head.ends_with("_sink"))
 }
 
-/// The longest literal piece of a WirePlumber pattern: "~alsa_output.*HiFi__Speaker__sink$" → "HiFi__Speaker__sink"
+/// The longest literal piece of a `WirePlumber` pattern: "~`alsa_output`.*`HiFi__Speaker__sink`$" → "`HiFi__Speaker__sink`"
 fn literal_core(pattern: &str) -> String {
     let p = pattern.trim_start_matches('~').trim_start_matches('^').trim_end_matches('$');
-    p.split(".*").map(|s| s.replace('\\', "")).max_by_key(|s| s.len()).unwrap_or_default()
+    p.split(".*").map(|s| s.replace('\\', "")).max_by_key(std::string::String::len).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -1348,6 +1351,8 @@ mod tests {
     }
 
     #[test]
+    // short names of the graph and its nodes in a test
+    #[allow(clippy::many_single_char_names)]
     fn the_broken_graph_of_2026_12_14() {
         let g = graph(&broken_graph());
         let mut s = healthy_stack();
@@ -1439,6 +1444,8 @@ mod tests {
 
     // Same day: the default output had become the muted virtual sink left by the demo recording
     #[test]
+    // short names of the graph and its nodes in a test
+    #[allow(clippy::many_single_char_names)]
     fn default_output_virtual() {
         let g = graph(&set_default(include_str!("../tests/fixtures/t2-healthy.json"), "fili_film"));
         let mut s = healthy_stack();

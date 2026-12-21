@@ -27,9 +27,9 @@ pub struct Node {
     /// Stable within one report: "node:164", "card:103", "app:Google Chrome"
     pub id: String,
     pub column: String,
-    /// Plain words: "MacBook Pro speakers", "Google Chrome"
+    /// Plain words: "`MacBook` Pro speakers", "Google Chrome"
     pub title: String,
-    /// The title as a template and its arguments ("Fan %1", ["2"]) when it is made of words to translate; None: a
+    /// The title as a template and its arguments (`"Fan %1", ["2"]`) when it is made of words to translate; None: a
     /// name, or one fixed word the window translates whole
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title_part: Option<Part>,
@@ -43,7 +43,7 @@ pub struct Node {
     pub word: String,
     /// Icon name of the Fili.UI icon font
     pub icon: String,
-    /// Technical names on demand: the detail panel (PipeWire name, id, driver, properties)
+    /// Technical names on demand: the detail panel (`PipeWire` name, id, driver, properties)
     pub details: Vec<(String, String)>,
     /// What can be done to it: first the repairs of its findings, then what it offers (button under the card, right
     /// click, detail panel)
@@ -84,7 +84,7 @@ pub struct Edge {
     pub word: String,
 }
 
-/// A component of the stack shown as a band above the diagram (PipeWire, WirePlumber, pipewire-pulse)
+/// A component of the stack shown as a band above the diagram (`PipeWire`, `WirePlumber`, pipewire-pulse)
 #[derive(Clone, Debug, Serialize)]
 pub struct Service {
     pub name: String,
@@ -110,7 +110,7 @@ pub struct Diagram {
 pub struct Action {
     pub verb: String,
     pub args: Vec<String>,
-    /// The button: "Send Google Chrome to MacBook Pro speakers"
+    /// The button: "Send Google Chrome to `MacBook` Pro speakers"
     pub label: String,
     /// The same before its %1… are filled, for the translation in the window
     pub label_template: String,
@@ -164,16 +164,6 @@ pub fn fill(template: &str, args: &[String]) -> String {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fill_replaces_in_order() {
-        assert_eq!(fill("%1 plays to %2", &["Chrome".into(), "nothing".into()]), "Chrome plays to nothing");
-    }
-}
-
 impl Report {
     /// The message of an incident (fili-incident system sound): the most serious finding, then how many others; the
     /// notification shows the first line. None when nothing is wrong
@@ -184,5 +174,15 @@ impl Report {
             2 => format!("{}\nAnd 1 other problem.", first.text),
             n => format!("{}\nAnd {} other problems.", first.text, n - 1),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_replaces_in_order() {
+        assert_eq!(fill("%1 plays to %2", &["Chrome".into(), "nothing".into()]), "Chrome plays to nothing");
     }
 }

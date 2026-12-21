@@ -32,10 +32,7 @@ domains: sound (default), wifi, bluetooth, power, printing, calls";
 
 fn main() {
     // `fili-doctor check | head` ends quietly
-    // SAFETY: default disposition, before any thread
-    unsafe {
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-    }
+    fili_doctor::sys::default_sigpipe();
     let args: Vec<String> = env::args().skip(1).collect();
     let rest: Vec<String> = args.iter().skip(1).cloned().collect();
     let code = match args.first().map(String::as_str) {
@@ -143,7 +140,7 @@ fn check(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--incident") {
         incident(domain, &r);
     }
-    if r.findings.is_empty() { 0 } else { 1 }
+    i32::from(!r.findings.is_empty())
 }
 
 /// Hands what is wrong to fili-incident, which notifies it once an hour at most (nothing when it is not installed)

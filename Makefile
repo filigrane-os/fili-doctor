@@ -30,6 +30,7 @@ test: build
 	python3 -I scripts/fili-api-lint --app .
 
 check:
+	$(CARGO) clippy --release --locked --all-targets -- -D warnings
 	$(CARGO) fmt --all --check
 	$(MAKE) test
 

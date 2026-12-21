@@ -1,9 +1,9 @@
 //! Calls as a diagram, from the devices to the call: Driver → Device → Path → Applications, one row each for the
 //! camera, the microphone and the screen sharing.
 //!
-//! The camera from /sys/class/video4linux and PipeWire (its camera node), the applications that hold it from /proc (this
-//! user's programs only); the microphone from PipeWire (the default input, its card, the programs that record from
-//! it); the screen sharing from the portal (xdg-desktop-portal and the backend that answers ScreenCast, by the
+//! The camera from /sys/class/video4linux and `PipeWire` (its camera node), the applications that hold it from /proc (this
+//! user's programs only); the microphone from `PipeWire` (the default input, its card, the programs that record from
+//! it); the screen sharing from the portal (xdg-desktop-portal and the backend that answers `ScreenCast`, by the
 //! preferences of the desktop) and the compositor. Reading changes nothing and opens no device.
 
 use crate::model::{Action, Column, Diagram, Finding, Node, Report, Service, State, part};
@@ -20,7 +20,7 @@ pub struct Camera {
     pub driver: String,
     /// This user can open it (the video group or a seat ACL)
     pub allowed: bool,
-    /// PipeWire's node for it, if any (name, state)
+    /// `PipeWire`'s node for it, if any (name, state)
     pub node: Option<(String, String)>,
 }
 
@@ -37,10 +37,10 @@ pub struct Mic {
     pub card: String,
     /// usb, pci, bluetooth
     pub bus: String,
-    /// snd_hda_intel, Bluetooth…
+    /// `snd_hda_intel`, Bluetooth…
     pub driver: String,
     pub muted: bool,
-    /// %, None when PipeWire does not say
+    /// %, None when `PipeWire` does not say
     pub volume: Option<f64>,
     /// A monitor of an output (what plays), not a microphone
     pub monitor: bool,
@@ -49,7 +49,7 @@ pub struct Mic {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Calls {
-    /// PipeWire answers
+    /// `PipeWire` answers
     pub pipewire: bool,
     pub cameras: Vec<Camera>,
     pub camera_users: Vec<User>,
@@ -58,9 +58,9 @@ pub struct Calls {
     pub other_mics: Vec<(String, String)>,
     pub mic_users: Vec<User>,
     pub portal: Option<u32>,
-    /// The backend that answers ScreenCast (gnome, wlr, kde, hyprland…), whether installed, its pid
+    /// The backend that answers `ScreenCast` (gnome, wlr, kde, hyprland…), whether installed, its pid
     pub backend: Option<(String, bool, Option<u32>)>,
-    /// What the portal believes the desktop is (XDG_CURRENT_DESKTOP of its process)
+    /// What the portal believes the desktop is (`XDG_CURRENT_DESKTOP` of its process)
     pub portal_desktop: Option<String>,
     pub desktop: String,
     pub compositor: Option<(String, u32)>,
@@ -119,7 +119,7 @@ fn cameras(g: Option<&Graph>) -> Vec<Camera> {
     let mut out: Vec<Camera> = Vec::new();
     let Ok(dir) = fs::read_dir("/sys/class/video4linux") else { return out };
     let mut entries: Vec<_> = dir.flatten().collect();
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     for e in entries {
         let read = |f: &str| fs::read_to_string(e.path().join(f)).unwrap_or_default().trim().to_string();
         let name = e.file_name().to_string_lossy().into_owned();
@@ -152,11 +152,10 @@ fn cameras(g: Option<&Graph>) -> Vec<Camera> {
 
 fn access(path: &str) -> bool {
     let Ok(c) = std::ffi::CString::new(path) else { return false };
-    // SAFETY: c is a valid C string; access() only checks the rights
-    unsafe { libc::access(c.as_ptr(), libc::R_OK | libc::W_OK) == 0 }
+    crate::sys::access(&c, libc::R_OK | libc::W_OK)
 }
 
-/// This user's programs that hold a camera open, PipeWire's own processes left out (they hold it for the others)
+/// This user's programs that hold a camera open, `PipeWire`'s own processes left out (they hold it for the others)
 fn holders(cams: &[Camera]) -> Vec<User> {
     let mut out: Vec<User> = Vec::new();
     if cams.is_empty() {
@@ -211,7 +210,7 @@ fn read_pipewire(c: &mut Calls, g: &Graph) {
     let wanted = if g.default_source.is_empty() { g.configured_source.as_str() } else { g.default_source.as_str() };
     if let Some(n) = g.by_name(wanted).or_else(|| g.nodes.iter().find(|n| n.is_source())) {
         let dev = n.device_id().and_then(|d| g.device(d));
-        let api = dev.map(|d| d.prop("device.api")).unwrap_or("");
+        let api = dev.map_or("", |d| d.prop("device.api"));
         let driver = if api.starts_with("bluez") {
             msg("Bluetooth").to_string()
         } else {
@@ -228,7 +227,7 @@ fn read_pipewire(c: &mut Calls, g: &Graph) {
             },
             driver,
             muted: n.mute,
-            volume: (!n.volumes.is_empty()).then(|| n.volumes.iter().cloned().fold(0.0, f64::max).cbrt() * 100.0),
+            volume: (!n.volumes.is_empty()).then(|| n.volumes.iter().copied().fold(0.0, f64::max).cbrt() * 100.0),
             monitor: n.name.ends_with(".monitor") || n.media_class == "Audio/Sink",
             state: n.state.clone(),
         });
@@ -264,8 +263,8 @@ fn read_pipewire(c: &mut Calls, g: &Graph) {
     }
 }
 
-/// The backend the portal uses for ScreenCast: the preferences of the desktop (`<desktop>-portals.conf`, the user's
-/// first), else the first installed backend that names this desktop in UseIn
+/// The backend the portal uses for `ScreenCast`: the preferences of the desktop (`<desktop>-portals.conf`, the user's
+/// first), else the first installed backend that names this desktop in `UseIn`
 pub fn screencast_backend(desktop: &str) -> Option<String> {
     let desk = desktop.split(':').next().unwrap_or("").to_lowercase();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -325,7 +324,7 @@ fn restart_sound() -> Action {
 
 pub fn diagnose(c: &Calls) -> Report {
     let mut findings = findings(c);
-    findings.sort_by_key(|f| if f.state == State::Error { 0 } else { 1 });
+    findings.sort_by_key(|f| i32::from(f.state != State::Error));
     let mut d = diagram(c, &findings);
     for x in &mut d.nodes {
         x.actions = findings.iter().filter(|f| f.node.as_ref() == Some(&x.id)).filter_map(|f| f.action.clone()).collect();
@@ -333,6 +332,8 @@ pub fn diagnose(c: &Calls) -> Report {
     Report { diagram: d, inputs: None, findings }
 }
 
+// one block per finding, in the order they are reported
+#[allow(clippy::too_many_lines)]
 fn findings(c: &Calls) -> Vec<Finding> {
     let mut out = Vec::new();
     if !c.pipewire {
@@ -492,6 +493,8 @@ fn users(nodes: &mut Vec<Node>, edges: &mut Vec<crate::model::Edge>, row: &str, 
     }
 }
 
+// builds the whole diagram, column by column
+#[allow(clippy::too_many_lines)]
 fn diagram(c: &Calls, findings: &[Finding]) -> Diagram {
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges = Vec::new();
@@ -509,17 +512,14 @@ fn diagram(c: &Calls, findings: &[Finding]) -> Diagram {
         edges.push(edge(&did, &vid, State::Ok, ""));
         let pid = format!("call:path:{}", cam.path);
         let mut n = node(pid.clone(), "path", String::new(), String::new(), State::Ok, "", "branch");
-        match &cam.node {
-            Some((name, state)) => {
-                n.titled(part(msg("PipeWire"), &[]));
-                n.sub(vec![part(if state == "running" { msg("streaming") } else { msg("ready") }, &[])]);
-                n.details.push(("Node".into(), name.clone()));
-            }
-            None => {
-                n.titled(part(msg("Direct"), &[]));
-                n.sub(vec![part(msg("not in PipeWire"), &[])]);
-                n.state = State::Idle;
-            }
+        if let Some((name, state)) = &cam.node {
+            n.titled(part(msg("PipeWire"), &[]));
+            n.sub(vec![part(if state == "running" { msg("streaming") } else { msg("ready") }, &[])]);
+            n.details.push(("Node".into(), name.clone()));
+        } else {
+            n.titled(part(msg("Direct"), &[]));
+            n.sub(vec![part(msg("not in PipeWire"), &[])]);
+            n.state = State::Idle;
         }
         nodes.push(n);
         edges.push(edge(&vid, &pid, State::Ok, ""));
@@ -605,7 +605,7 @@ fn diagram(c: &Calls, findings: &[Finding]) -> Diagram {
             x.word = word_of(&f.kind).into();
         }
     }
-    let state_of = |i: &str| nodes.iter().find(|x| x.id == i).map(|x| x.state).unwrap_or(State::Idle);
+    let state_of = |i: &str| nodes.iter().find(|x| x.id == i).map_or(State::Idle, |x| x.state);
     for e in &mut edges {
         e.state = match (state_of(&e.from), state_of(&e.to)) {
             (State::Error, _) | (_, State::Error) => State::Error,
@@ -757,7 +757,7 @@ mod tests {
         assert_eq!(preferred("[preferred]\ndefault=*\n", "org.freedesktop.impl.portal.ScreenCast"), None);
     }
 
-    /// FILI_DOCTOR_CALLS_SAMPLE=FILE: writes a report with a call going on and a muted microphone, for a picture
+    /// `FILI_DOCTOR_CALLS_SAMPLE=FILE`: writes a report with a call going on and a muted microphone, for a picture
     #[test]
     fn sample_for_pictures() {
         let Some(path) = std::env::var_os("FILI_DOCTOR_CALLS_SAMPLE") else { return };

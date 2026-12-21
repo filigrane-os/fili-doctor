@@ -1,4 +1,4 @@
-//! The system bus, read with `busctl --json=short` (no D-Bus library): the objects of a service (iwd, BlueZ) and their
+//! The system bus, read with `busctl --json=short` (no D-Bus library): the objects of a service (iwd, `BlueZ`) and their
 //! properties, the `{"type": …, "data": …}` wrappers removed. Read-only; a service that is not on the bus gives nothing.
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -21,7 +21,7 @@ pub fn objects(service: &str) -> Option<Objects> {
     parse(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// The answer of GetManagedObjects, as busctl prints it
+/// The answer of `GetManagedObjects`, as busctl prints it
 pub fn parse(text: &str) -> Option<Objects> {
     let v: Value = serde_json::from_str(text).ok()?;
     let all = v.get("data")?.get(0)?.as_object()?;

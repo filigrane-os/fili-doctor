@@ -223,11 +223,11 @@ fn ui_store(key: &str, value: &str) {
 
 // State of fili-theme ("light" or "dark"), like FiliTheme.qml of the fili-shell
 fn read_light() -> bool {
-    std::fs::read_to_string(state_dir().join("theme")).map(|t| t.trim() == "light").unwrap_or(false)
+    std::fs::read_to_string(state_dir().join("theme")).is_ok_and(|t| t.trim() == "light")
 }
 
 fn read_accent() -> String {
-    std::fs::read_to_string(state_dir().join("accent")).map(|t| t.trim().to_string()).unwrap_or_else(|_| "default".into())
+    std::fs::read_to_string(state_dir().join("accent")).map_or_else(|_| "default".into(), |t| t.trim().to_string())
 }
 
 pub fn args() -> Vec<String> {
@@ -239,19 +239,11 @@ pub fn args() -> Vec<String> {
 fn watch_dir(dir: PathBuf, then: impl Fn() -> bool + Send + 'static) {
     std::thread::spawn(move || {
         let _ = std::fs::create_dir_all(&dir);
-        let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else { return };
-        let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
-        if fd < 0
-            || unsafe { libc::inotify_add_watch(fd, c.as_ptr(), libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE) } < 0
-        {
+        let Some(mut events) = crate::sys::inotify(&dir, libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE) else {
             return;
-        }
+        };
         let mut buf = [0u8; 4096];
-        loop {
-            if unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } <= 0 || !then() {
-                return;
-            }
-        }
+        while matches!(std::io::Read::read(&mut events, &mut buf), Ok(n) if n > 0) && then() {}
     });
 }
 
@@ -300,6 +292,8 @@ impl cxx_qt::Initialize for qobject::Fili {
     }
 }
 
+// QML invokables: cxx-qt exposes them as methods of the object, used or not
+#[expect(clippy::unused_self)]
 impl qobject::Fili {
     pub fn reply(&self, id: i32, answer: &QString) {
         crate::ctl::reply(id, &answer.to_string());
@@ -373,7 +367,7 @@ impl qobject::Fili {
     }
 
     pub fn logs(&self, since: i32) -> QString {
-        let (seq, entries) = crate::logs::since(since.max(0) as u64);
+        let (seq, entries) = crate::logs::since(u64::try_from(since).unwrap_or(0));
         QString::from(&serde_json::json!({ "seq": seq, "entries": entries }).to_string())
     }
 
@@ -516,6 +510,8 @@ fn history_json() -> (String, String) {
     (serde_json::to_string(&actions::history(200)).unwrap_or_else(|_| "[]".into()), actions::undoable().unwrap_or_default())
 }
 
+// QML invokables: cxx-qt exposes them as methods of the object, used or not
+#[expect(clippy::unused_self)]
 impl qobject::Doctor {
     pub fn check(mut self: Pin<&mut Self>) {
         if self.checking {
@@ -551,14 +547,14 @@ impl qobject::Doctor {
             };
             // FILI_DOCTOR_BLUETOOTH=FILE: the same for the Bluetooth
             let mut bt_names = Vec::new();
-            let bluetooth = match std::env::var_os("FILI_DOCTOR_BLUETOOTH").and_then(|p| std::fs::read_to_string(p).ok()) {
-                Some(t) => t,
-                None => {
+            let bluetooth =
+                if let Some(t) = std::env::var_os("FILI_DOCTOR_BLUETOOTH").and_then(|p| std::fs::read_to_string(p).ok()) {
+                    t
+                } else {
                     let (r, n) = fili_doctor::bluetooth::check_named();
                     bt_names = n;
                     serde_json::to_string(&r).unwrap_or_else(|_| "null".into())
-                }
-            };
+                };
             // FILI_DOCTOR_POWER=FILE: the same for the power and heat
             let power = match std::env::var_os("FILI_DOCTOR_POWER").and_then(|p| std::fs::read_to_string(p).ok()) {
                 Some(t) => t,
@@ -684,7 +680,7 @@ impl qobject::Doctor {
             while rx.recv_timeout(quiet).is_ok() {}
             while rx.recv().is_ok() {
                 while rx.recv_timeout(quiet).is_ok() {}
-                if current.load(Ordering::SeqCst) != generation || qt.queue(|d| d.check()).is_err() {
+                if current.load(Ordering::SeqCst) != generation || qt.queue(qobject::Doctor::check).is_err() {
                     return;
                 }
             }

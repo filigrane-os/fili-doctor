@@ -1,6 +1,6 @@
 //! Reading `pw-dump --monitor`: which of its changes matter to the diagram.
 //!
-//! Every program that talks to PipeWire is a client: `pw-dump`, `wpctl` and `pactl`, which a check runs, appear as a
+//! Every program that talks to `PipeWire` is a client: `pw-dump`, `wpctl` and `pactl`, which a check runs, appear as a
 //! client and leave again. A change that only concerns clients must not start another check, or the window would check
 //! itself in a loop.
 
@@ -47,9 +47,9 @@ impl Follow {
         };
         let mut matters = false;
         for o in &objects {
-            let id = o.get("id").and_then(|v| v.as_u64());
+            let id = o.get("id").and_then(serde_json::Value::as_u64);
             let kind = o.get("type").and_then(|v| v.as_str());
-            let removed = o.get("info").is_some_and(|v| v.is_null()) && kind.is_none();
+            let removed = o.get("info").is_some_and(serde_json::Value::is_null) && kind.is_none();
             match (id, kind) {
                 (Some(id), Some("PipeWire:Interface:Client")) => {
                     self.clients.insert(id);

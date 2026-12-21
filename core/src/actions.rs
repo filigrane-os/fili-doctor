@@ -56,7 +56,7 @@ pub const VERBS: [&str; 31] = [
 
 /// The actions that run a command as root, with that command
 pub fn root_command(verb: &str, args: &[String]) -> Option<String> {
-    let first = args.first().map(String::as_str).unwrap_or("?");
+    let first = args.first().map_or("?", String::as_str);
     match verb {
         "restart-iwd" => Some("sudo sv restart iwd".into()),
         "restart-bluetoothd" => Some("sudo sv restart bluetoothd".into()),
@@ -65,7 +65,7 @@ pub fn root_command(verb: &str, args: &[String]) -> Option<String> {
         "restart-fans" if crate::power::FAN_SERVICES.contains(&first) => Some(format!("sudo sv restart {first}")),
         "power-limit" => Some(format!(
             "echo {first} | sudo tee {}",
-            crate::power::limit_file().map(|p| p.display().to_string()).unwrap_or_else(|| "(no power limit)".into())
+            crate::power::limit_file().map_or_else(|| "(no power limit)".into(), |p| p.display().to_string())
         )),
         _ => None,
     }
@@ -144,7 +144,7 @@ fn set_default(name: &str) -> Res {
     let g = Graph::read()?;
     let id = node_id(&g, name)?;
     // A microphone is the default input, the rest the default output
-    let input = g.by_name(name).is_some_and(|n| n.is_source());
+    let input = g.by_name(name).is_some_and(super::pw::PwNode::is_source);
     let (what, before) = if input { ("input", g.default_source.clone()) } else { ("output", g.default_sink.clone()) };
     sh("wpctl", &["set-default", &id.to_string()])?;
     let undo = if before.is_empty() || before == name { Vec::new() } else { vec!["set-default".into(), before.clone()] };
@@ -186,14 +186,13 @@ fn guard_running() -> bool {
     })
 }
 
-/// Kills WirePlumber (a stuck one ignores SIGTERM): fili-audio-guard starts it again, or this does when the guard is not
+/// Kills `WirePlumber` (a stuck one ignores SIGTERM): fili-audio-guard starts it again, or this does when the guard is not
 /// running. Waits for the new one to answer.
 fn restart_sound() -> Res {
     let before: Vec<u32> =
         stack::components().into_iter().filter(|c| c.name == "wireplumber").flat_map(|c| c.procs).map(|p| p.pid).collect();
     for pid in &before {
-        // SAFETY: a signal to a process of this user
-        unsafe { libc::kill(*pid as i32, libc::SIGKILL) };
+        crate::sys::kill(*pid, libc::SIGKILL);
     }
     let guard = guard_running();
     let start = Instant::now();
@@ -235,14 +234,13 @@ fn stop_process(args: &[String]) -> Res {
         if !sound {
             return Err(format!("process {pid} is not part of the sound stack"));
         }
-        // SAFETY: signals to a process of this user that was just checked
-        unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+        crate::sys::kill(pid, libc::SIGTERM);
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(2) && PathBuf::from(format!("/proc/{pid}")).exists() {
             thread::sleep(Duration::from_millis(100));
         }
         if PathBuf::from(format!("/proc/{pid}")).exists() {
-            unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+            crate::sys::kill(pid, libc::SIGKILL);
         }
         stopped.push(pid.to_string());
     }
@@ -255,12 +253,12 @@ fn set_profile(device: &str, index: &str) -> Res {
     let d = g.device(id).ok_or_else(|| format!("no sound device {device}"))?;
     let before = d.profile.as_ref().map(|p| p.index.to_string());
     sh("wpctl", &["set-profile", device, index])?;
-    let name = d.profiles.iter().find(|p| p.index.to_string() == index).map(|p| p.name.clone()).unwrap_or_else(|| index.into());
+    let name = d.profiles.iter().find(|p| p.index.to_string() == index).map_or_else(|| index.into(), |p| p.name.clone());
     let undo = before.filter(|b| b != index).map(|b| vec!["set-profile".into(), device.into(), b]).unwrap_or_default();
     Ok(Done { said: format!("{}: profile {name}", d.description), undo })
 }
 
-/// The chosen output is gone for good: choose `keep` again so that WirePlumber remembers it instead, and forget the old
+/// The chosen output is gone for good: choose `keep` again so that `WirePlumber` remembers it instead, and forget the old
 /// one in the memory of the output switch prompt of the shell
 fn forget_output(old: &str, keep: &str) -> Res {
     let g = Graph::read()?;
@@ -408,7 +406,7 @@ fn power_limit(uw: &str) -> Res {
     if !out.status.success() {
         return Err(format!("sudo tee: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
-    let w = |v: &str| v.parse::<u64>().map(|v| format!("{} W", v / 1_000_000)).unwrap_or_else(|_| v.to_string());
+    let w = |v: &str| v.parse::<u64>().map_or_else(|_| v.to_string(), |v| format!("{} W", v / 1_000_000));
     Ok(Done {
         said: format!("power limit: {} (was {}), until the next start", w(&to.to_string()), w(&before)),
         undo: if before.is_empty() { Vec::new() } else { vec!["power-limit".into(), before] },
@@ -421,24 +419,22 @@ fn quit_process(pid: &str) -> Res {
     let pid: u32 = pid.parse().map_err(|_| format!("not a process id: {pid}"))?;
     let dir = PathBuf::from(format!("/proc/{pid}"));
     let meta = fs::metadata(&dir).map_err(|_| format!("no process {pid}"))?;
-    // SAFETY: getuid has no failure mode
-    if meta.uid() != unsafe { libc::getuid() } || pid <= 1 {
+    if meta.uid() != crate::sys::uid() || pid <= 1 {
         return Err(format!("process {pid} belongs to another user"));
     }
     let name = fs::read_to_string(dir.join("comm")).unwrap_or_default().trim().to_string();
-    // SAFETY: a signal to a process of this user that was just checked
-    unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+    crate::sys::kill(pid, libc::SIGTERM);
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(3) && dir.exists() {
         thread::sleep(Duration::from_millis(100));
     }
     if dir.exists() {
-        unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+        crate::sys::kill(pid, libc::SIGKILL);
     }
     Ok(Done { said: format!("{name} ({pid}) closed"), undo: Vec::new() })
 }
 
-/// Restarts the program that drives the fans (one of power::FAN_SERVICES, never another service)
+/// Restarts the program that drives the fans (one of `power::FAN_SERVICES`, never another service)
 fn restart_fans(name: &str) -> Res {
     if !crate::power::FAN_SERVICES.contains(&name) {
         return Err(format!("{name} is not a fan service"));
@@ -499,7 +495,7 @@ fn bt_address(a: &str) -> Result<&str, String> {
 }
 
 fn bt_name(addr: &str) -> String {
-    crate::bluetooth::Bt::read().devices.into_iter().find(|d| d.address == addr).map(|d| d.name).unwrap_or_else(|| addr.into())
+    crate::bluetooth::Bt::read().devices.into_iter().find(|d| d.address == addr).map_or_else(|| addr.into(), |d| d.name)
 }
 
 fn bt_connect(addr: &str) -> Res {
@@ -611,15 +607,11 @@ pub fn log_file() -> PathBuf {
     log_path()
 }
 
+// the fields of a date: year, month, day, hour, minute, second
+#[allow(clippy::many_single_char_names)]
 pub fn stamp(t: i64) -> String {
-    // SAFETY: localtime_r writes into the tm we own
-    let tm = unsafe {
-        let t = t as libc::time_t;
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&t, &mut tm);
-        tm
-    };
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+    let [y, mo, d, h, mi, s] = crate::sys::local_time(t);
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}")
 }
 
 /// The finding `id` of a fresh check, and its action run

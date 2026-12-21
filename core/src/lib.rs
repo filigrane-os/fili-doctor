@@ -13,5 +13,8 @@ pub mod printing;
 pub mod pw;
 pub mod sound;
 pub mod stack;
+// The libc calls without a safe wrapper: the only unsafe code of the library
+#[allow(unsafe_code)]
+pub mod sys;
 pub mod syslog;
 pub mod wifi;
