@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Menus: one taller than the window scrolls, a submenu without room beside its menu takes its place with a row to go back,
+  and the arrow keys skip separators and unavailable entries in submenus too (fili-ui kit v0.46.0).
+
 ## 0.6.0
 
 - Themes may bring ornaments ([decor] of the theme file, see the noel theme): snow, a frame and figures around the window, in the sidebar, on dialogs and buttons. A window that is already open takes them, and gives them back, when the theme changes. Nothing changes under a theme without them (fili-ui kit v0.43.1).
